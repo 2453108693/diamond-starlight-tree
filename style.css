@@ -1,0 +1,385 @@
+:root {
+  --bg-top: #030714;
+  --bg-mid: #08152e;
+  --bg-bot: #02050d;
+  --glass: rgba(8, 16, 34, 0.42);
+  --glass-border: rgba(190, 224, 255, 0.18);
+  --text-main: #eef5ff;
+  --text-sub: rgba(214, 232, 255, 0.6);
+  --accent: #b7e4ff;
+  --accent-soft: rgba(165, 218, 255, 0.16);
+  --title-glow: rgba(155, 215, 255, 0.45);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 44%, var(--bg-mid) 0%, var(--bg-top) 56%, var(--bg-bot) 100%);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#canvas-container { position: fixed; inset: 0; z-index: 1; cursor: grab; }
+#canvas-container:active { cursor: grabbing; }
+
+/* 顶部居中 B款大师长尾飘逸体 · 轻弧环星 */
+.top-header {
+  position: fixed;
+  top: 4px;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: opacity .35s ease;
+}
+.arc-title-svg {
+  width: min(86vw, 560px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 14px var(--title-glow));
+}
+.arc-title-text {
+  font-family: "Zapfino", "Snell Roundhand", "Apple Chancery", cursive;
+  font-size: 33px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+.sub-title {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  margin: 0;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-sub);
+  letter-spacing: 1.6px;
+  opacity: 0.56;
+}
+
+/* 右侧可收起极简拉手胶囊（不占星空画面） */
+.dock-tab {
+  position: fixed;
+  top: 22px;
+  right: 18px;
+  z-index: 16;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(6, 13, 28, 0.44);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-main);
+  font-size: 11.5px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .2s, transform .15s, background .2s, opacity .25s;
+}
+.dock-tab:hover { border-color: var(--accent); background: rgba(16, 28, 54, 0.72); }
+.dock-tab:active { transform: scale(0.95); }
+.dock-tab.hidden-tab { opacity: 0; pointer-events: none; transform: translateX(12px); }
+
+/* 底部极简悬浮微光圆钮 */
+.bottom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(6, 12, 26, 0.34);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: opacity .3s ease, transform .3s ease;
+}
+.bottom-bar.ui-hidden { opacity: 0; pointer-events: none; transform: translate(-50%, 16px); }
+.orb-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all .2s;
+}
+.orb-btn:hover { border-color: var(--accent); box-shadow: 0 0 14px var(--title-glow); transform: translateY(-1px); }
+.orb-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; box-shadow: 0 0 16px var(--title-glow); }
+
+/* 右侧滑出式透明侧边栏抽屉（默认收起不占画面） */
+.dock {
+  position: fixed;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 18;
+  width: 204px;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+  background: rgba(7, 14, 30, 0.68);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  transition: opacity .28s ease, transform .3s cubic-bezier(.22, .85, .32, 1);
+}
+.dock.ui-hidden { opacity: 0; pointer-events: none; transform: translate(230px, -50%); }
+.dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dock-title { font-size: 11.5px; color: var(--accent); letter-spacing: 1.5px; }
+.dock-close {
+  border: 0; background: transparent; color: var(--text-sub);
+  font-size: 11px; cursor: pointer; padding: 2px 4px;
+}
+.dock-close:hover { color: #fff; }
+.dock-label { font-size: 10px; color: var(--text-sub); letter-spacing: 1.8px; margin-bottom: 6px; }
+.pill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.pill, .action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  border-radius: 8px;
+  font-size: 11.5px;
+  padding: 6px 5px;
+  cursor: pointer;
+  transition: background .18s, border-color .18s, transform .12s;
+  text-align: center;
+}
+.pill:hover, .action-btn:hover { background: rgba(255, 255, 255, 0.1); border-color: var(--accent); }
+.pill.active, .action-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; font-weight: 500; }
+.action-col { display: flex; flex-direction: column; gap: 5px; }
+.file-btn { display: block; }
+
+/* 后台静默手势捕捉：隐藏左下角摄像头画面与标签，仅保留 1px 隐藏视频流避免移动端休眠断帧 */
+.cam-box {
+  position: fixed; left: 0; bottom: 0; z-index: -1;
+  width: 1px; height: 1px; opacity: 0.001;
+  overflow: hidden; border: 0; background: transparent; box-shadow: none;
+  pointer-events: none;
+}
+.cam-box video { display: block; width: 1px; height: 1px; opacity: 0.001; pointer-events: none; }
+.cam-tag { display: none; }
+
+/* 模态与许愿卡片 */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: rgba(3, 7, 18, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 20px;
+}
+.modal-mask[hidden] { display: none !important; }
+.wish-card {
+  width: min(92vw, 390px); padding: 20px; border-radius: 18px;
+  border: 1px solid var(--glass-border); background: rgba(10, 18, 36, 0.92);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.52);
+}
+.wish-card h3 { margin: 0 0 6px; font-size: 17px; color: var(--accent); }
+.wish-tip { margin: 0 0 12px; font-size: 12px; color: var(--text-sub); }
+.wish-card textarea {
+  width: 100%; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05); color: var(--text-main);
+  padding: 10px 12px; font-size: 14px; resize: none; outline: none; font-family: inherit;
+}
+.wish-card textarea:focus { border-color: var(--accent); }
+.wish-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.ghost-btn, .primary-btn { padding: 8px 16px; border-radius: 10px; font-size: 13px; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.16); }
+.ghost-btn { background: transparent; color: var(--text-sub); }
+.primary-btn { background: linear-gradient(135deg, #c9ebff, #eef8ff); color: #0b182e; font-weight: 600; border-color: transparent; }
+.wish-wall { margin-top: 14px; max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.wish-item { font-size: 12px; color: rgba(235, 245, 255, 0.85); padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
+
+/* 高定满钻雪花相框 + 通透星海遮罩 + 360° 旋飞显隐过渡 */
+.photo-mask {
+  background: rgba(3, 8, 22, 0.44);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity 0.36s ease;
+}
+.photo-mask.open { opacity: 1; }
+.polaroid-stage {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; perspective: 1300px;
+  transition: transform 0.68s cubic-bezier(.18, .88, .28, 1), opacity 0.32s ease;
+}
+.polaroid-stage.entering {
+  opacity: 0;
+  transform: translate(var(--fly-x, 0px), var(--fly-y, 80px)) scale(0.14) rotateY(-360deg) rotateZ(-28deg);
+}
+.polaroid-stage.leaving {
+  opacity: 0;
+  transform: translate(var(--fly-x, 0px), var(--fly-y, 80px)) scale(0.14) rotateY(360deg) rotateZ(28deg);
+  transition: transform 0.62s cubic-bezier(.45, .05, .55, .95), opacity 0.45s ease;
+}
+.polaroid-stage.switching {
+  opacity: 0;
+  transform: scale(0.55) rotateY(360deg);
+  transition: transform 0.38s ease, opacity 0.26s ease;
+}
+.polaroid-card {
+  position: relative;
+  height: min(74vh, 556px);
+  width: min(84vw, calc(min(74vh, 556px) * 0.7084));
+  aspect-ratio: 622 / 878;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(.22, .85, .32, 1);
+}
+.polaroid-card.flipped { transform: rotateY(180deg); }
+
+@keyframes glintSpark {
+  0%, 100% { opacity: 0.25; transform: translate(-50%, -50%) scale(0.75); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.22); }
+}
+
+.polaroid-face {
+  position: absolute; inset: 0;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: transparent;
+}
+/* 双重保险修复 Safari/Chrome 3D 翻面穿帮问题：翻过半圈正面彻底让位，背面接管焦点 */
+.polaroid-front {
+  transform: rotateY(0deg) translateZ(2px);
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transition: opacity 0.16s ease 0.18s, visibility 0s linear 0.18s;
+}
+.polaroid-back {
+  transform: rotateY(180deg) translateZ(2px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.16s ease 0.18s, visibility 0s linear 0.18s;
+}
+.polaroid-card.flipped .polaroid-front {
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+.polaroid-card.flipped .polaroid-back {
+  opacity: 1; visibility: visible; pointer-events: auto;
+}
+.diamond-frame-png {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; pointer-events: none; z-index: 3;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.36)) drop-shadow(0 0 14px var(--title-glow));
+}
+.polaroid-back .diamond-frame-png {
+  filter: drop-shadow(0 0 12px var(--title-glow));
+}
+.frame-window {
+  position: absolute;
+  top: 18.6%; bottom: 7.0%; left: 11.8%; right: 11.8%;
+  z-index: 2; overflow: hidden; border-radius: 6px;
+  background: #070e1f;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.window-blur-bg {
+  position: absolute; inset: -14px; width: calc(100% + 28px); height: calc(100% + 28px);
+  object-fit: cover; filter: blur(16px) brightness(0.45) saturate(0.9);
+  pointer-events: none; opacity: 0; transition: opacity 0.22s ease;
+}
+.frame-window.fit-contain .window-blur-bg { opacity: 1; }
+.window-photo {
+  position: relative; z-index: 2;
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: center 30%;
+  display: block; filter: none;
+}
+.frame-window.fit-contain .window-photo {
+  max-width: 100%; max-height: 100%; width: auto; height: auto;
+  object-fit: contain;
+}
+
+/* 满钻雪花相框上的呼吸真钻十字星芒高光 */
+.frame-glint {
+  position: absolute; z-index: 4; width: 22px; height: 22px; pointer-events: none;
+  background:
+    radial-gradient(circle, #ffffff 0%, rgba(220, 244, 255, 0.85) 18%, transparent 55%),
+    linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.95) 50%, transparent 100%),
+    linear-gradient(0deg, transparent 0%, rgba(255,255,255,0.95) 50%, transparent 100%);
+  background-size: 100% 100%, 100% 1.6px, 1.6px 100%;
+  background-position: center; background-repeat: no-repeat;
+  animation: glintSpark 2.8s ease-in-out infinite;
+}
+.frame-glint.g-crown { top: 10.8%; left: 50%; width: 30px; height: 30px; }
+.frame-glint.g-tl { top: 15.8%; left: 21%; animation-delay: 0.7s; }
+.frame-glint.g-r { top: 38.5%; left: 93.8%; animation-delay: 1.4s; }
+.frame-glint.g-br { top: 94.6%; left: 78%; animation-delay: 2.1s; }
+
+.back-paper {
+  position: absolute;
+  padding: 0; cursor: text;
+  background: #fffcf7;
+}
+.note-paper-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: fill; pointer-events: none; z-index: 1;
+  filter: brightness(1.06) contrast(1.04) saturate(1.14);
+}
+.note-content {
+  position: relative; z-index: 2;
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column;
+  padding: 13% 11% 22% 11%;
+}
+.back-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: #7a573d; }
+.mini-btn { border: 1px solid rgba(154, 114, 80, 0.35); background: rgba(255, 250, 242, 0.85); color: #7a573d; border-radius: 999px; padding: 3px 10px; font-size: 11px; cursor: pointer; }
+.mini-btn:hover { background: #fff; border-color: #b4845a; }
+.note-content textarea {
+  flex: 1; width: 100%; border: 0; background: transparent;
+  color: #4f3828; font-size: 14.5px; line-height: 1.75;
+  resize: none; outline: none; font-family: inherit;
+  user-select: text; -webkit-user-select: text;
+}
+.note-content textarea::placeholder { color: rgba(130, 96, 68, 0.52); }
+.back-foot { margin-top: 4px; text-align: right; font-size: 10.5px; color: #9c7a5c; }
+
+.polaroid-meta {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 12.5px; color: var(--accent); letter-spacing: 1px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+.polaroid-hint { font-size: 11px; color: var(--text-sub); }
+.polaroid-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.nav-btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--glass-border); background: rgba(8, 16, 34, 0.78); backdrop-filter: blur(10px); color: var(--text-main); font-size: 12px; cursor: pointer; }
+.nav-btn:hover { border-color: var(--accent); }
+.close-btn { border-color: rgba(255, 160, 160, 0.35); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 72px; transform: translate(-50%, 12px); z-index: 40;
+  padding: 7px 16px; border-radius: 999px; border: 1px solid var(--glass-border);
+  background: rgba(8, 16, 34, 0.88); color: var(--accent); font-size: 12px;
+  opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 720px) {
+  .top-header { top: calc(6px + env(safe-area-inset-top, 0px)); }
+  .dock-tab { top: calc(18px + env(safe-area-inset-top, 0px)); right: 14px; }
+  .bottom-bar { bottom: calc(22px + env(safe-area-inset-bottom, 0px)); }
+  .sub-title { bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  .dock { top: auto; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; width: auto; transform: none; max-height: 44vh; overflow-y: auto; }
+  .dock.ui-hidden { transform: translateY(20px); }
+}

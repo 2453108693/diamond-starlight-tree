@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Merry Christmas · 星钻圣诞树</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container" aria-label="3D 星钻圣诞树画布"></div>
+
+  <!-- 顶部居中 B款大师长尾飘逸体 · 轻弧环星 -->
+  <header class="top-header" id="topHeader">
+    <svg class="arc-title-svg" viewBox="0 0 640 112" aria-label="Merry Christmas">
+      <defs>
+        <path id="merryArcPath" d="M 42,102 Q 320,16 598,102" fill="none" />
+        <linearGradient id="merryArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="50%" id="arcStopMid" stop-color="#b7e4ff" />
+          <stop offset="100%" stop-color="#ffffff" />
+        </linearGradient>
+      </defs>
+      <text class="arc-title-text" fill="url(#merryArcGrad)" text-anchor="middle">
+        <textPath href="#merryArcPath" startOffset="50%">Merry Christmas</textPath>
+      </text>
+    </svg>
+    <p class="sub-title" id="statusHint">轻拖旋转星海 · 点亮微光记忆 · 单指左滑银河雨 · 右滑五彩烟花</p>
+  </header>
+
+  <!-- 右侧可收起极简拉手（默认收起侧边栏，把纯净星空还给画面） -->
+  <button class="dock-tab" id="toggleUiBtn" title="展开或收起控制侧边栏 (H)">✦ 菜单</button>
+
+  <!-- 底部极简悬浮微光圆钮 -->
+  <nav class="bottom-bar" id="bottomBar" aria-label="快捷控制">
+    <button class="orb-btn" id="replayBtn" title="重播星星螺旋点亮动画 (R)">✦</button>
+    <button class="orb-btn active" data-shape-quick="tree" title="星钻圣诞树">▲</button>
+    <button class="orb-btn" data-shape-quick="ring" title="璀璨星环">◎</button>
+    <button class="orb-btn" data-shape-quick="nebula" title="散落星云">✧</button>
+    <button class="orb-btn" id="quickRainBtn" title="天降钻石银河雨">☄</button>
+    <button class="orb-btn" id="quickPhotoBtn" title="抽一张回忆照片">◈</button>
+  </nav>
+
+  <!-- 右侧可收起透明侧边抽屉（默认收起） -->
+  <aside class="dock ui-hidden" id="controlDock">
+    <div class="dock-head">
+      <span class="dock-title">星海控制台</span>
+      <button class="dock-close" id="closeDockBtn" title="收起侧边栏">收起 ❯</button>
+    </div>
+    <div class="dock-section">
+      <div class="dock-label">星海主题</div>
+      <div class="pill-grid" id="themeGroup">
+        <button class="pill active" data-theme="silver">星海银钻</button>
+        <button class="pill" data-theme="champagne">香槟金钻</button>
+        <button class="pill" data-theme="rose">玫瑰粉钻</button>
+        <button class="pill" data-theme="emerald">祖母绿夜</button>
+      </div>
+    </div>
+
+    <div class="dock-section">
+      <div class="dock-label">粒子形态</div>
+      <div class="pill-grid" id="shapeGroup">
+        <button class="pill active" data-shape="tree">星钻圣诞树</button>
+        <button class="pill" data-shape="ring">璀璨星环</button>
+        <button class="pill" data-shape="galaxy">银河漩涡</button>
+        <button class="pill" data-shape="nebula">散落星云</button>
+      </div>
+    </div>
+
+    <div class="dock-section">
+      <div class="dock-label">仪式与彩蛋</div>
+      <div class="action-col">
+        <button class="action-btn" id="replayDockBtn">↺ 重播星星点亮</button>
+        <button class="action-btn" id="rainBtn">☄ 钻石银河雨（左滑）</button>
+        <button class="action-btn" id="santaBtn">🎅 圣诞老人洒礼物</button>
+        <button class="action-btn" id="wishBtn">★ 放飞许愿星</button>
+        <button class="action-btn" id="fireworkBtn">✺ 盛大五彩烟花（右滑）</button>
+        <button class="action-btn active" id="togglePhotosBtn">◈ 记忆星片：开</button>
+        <button class="action-btn" id="randomPhotoBtn">❖ 抽一张回忆照片</button>
+        <label class="action-btn file-btn">
+          ＋ 添加回忆照片（可多选）
+          <input type="file" id="photoFileInput" accept="image/*" multiple hidden />
+        </label>
+        <button class="action-btn" id="clearPhotosBtn" hidden>✕ 清空网页导入照片</button>
+        <button class="action-btn" id="musicBtn">♪ 八音盒律动：关</button>
+        <button class="action-btn" id="liveListenBtn">🎙 联动网易云/外放：关</button>
+        <button class="action-btn" id="tabAudioBtn">🖥 捕获网页音频（耳机）</button>
+        <label class="action-btn file-btn">
+          ♫ 换本地音乐
+          <input type="file" id="musicFileInput" accept="audio/*" hidden />
+        </label>
+        <button class="action-btn" id="gestureBtn">✋ 手势控制：关</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 摄像头手势预览窗 -->
+  <div class="cam-box" id="camBox" hidden>
+    <video id="webcam" autoplay playsinline muted></video>
+    <div class="cam-tag" id="gestureTag">手势准备中…</div>
+  </div>
+
+  <!-- 放飞许愿星浮层 -->
+  <div class="modal-mask" id="wishModal" hidden>
+    <div class="wish-card">
+      <h3>写下一颗许愿星</h3>
+      <p class="wish-tip">写完点放飞，它会化成一颗碎钻流星盘旋升上树顶绽放。</p>
+      <textarea id="wishInput" rows="3" maxlength="80" placeholder="写下今晚的小心愿…"></textarea>
+      <div class="wish-actions">
+        <button class="ghost-btn" id="wishCancelBtn">取消</button>
+        <button class="primary-btn" id="wishSendBtn">放飞到树顶 ★</button>
+      </div>
+      <div class="wish-wall" id="wishWall"></div>
+    </div>
+  </div>
+
+  <!-- 高定满钻雪花相框双面浮层（透明镂空实体钻框 + 无反光原色高清照片 + 360° 旋飞） -->
+  <div class="modal-mask photo-mask" id="photoModal" hidden>
+    <div class="polaroid-stage" id="polaroidStage">
+      <div class="polaroid-card" id="polaroidCard">
+        <!-- 正面：内窗高清无反光照片 + 实体满钻雪花透明相框叠加 -->
+        <div class="polaroid-face polaroid-front">
+          <div class="frame-window" id="polaroidWindow">
+            <img class="window-blur-bg" id="polaroidBgImg" alt="" aria-hidden="true" />
+            <img class="window-photo" id="polaroidImg" alt="回忆照片" />
+          </div>
+          <img class="diamond-frame-png" src="./assets/diamond-frame.png" alt="" aria-hidden="true" />
+          <span class="frame-glint g-crown" aria-hidden="true"></span>
+          <span class="frame-glint g-tl" aria-hidden="true"></span>
+          <span class="frame-glint g-r" aria-hidden="true"></span>
+          <span class="frame-glint g-br" aria-hidden="true"></span>
+        </div>
+        <!-- 背面：满钻雪花相框 + 小猫咪手绘奶油便签纸（自适应内窗，随时敲字自动保存） -->
+        <div class="polaroid-face polaroid-back">
+          <div class="frame-window back-paper">
+            <img class="note-paper-bg" src="./assets/note-paper.png" alt="" aria-hidden="true" />
+            <div class="note-content">
+              <div class="back-head">
+                <span id="polaroidBackTitle">✦ 回忆 #1 手记</span>
+                <button class="mini-btn" id="flipBackBtn">翻回照片 ↻</button>
+              </div>
+              <textarea id="photoNoteInput" placeholder="点这里写下这张照片背后的一句悄悄话，写完自动保存…"></textarea>
+              <div class="back-foot">
+                <span id="noteSavedTip">写完自动保存</span>
+              </div>
+            </div>
+          </div>
+          <img class="diamond-frame-png" src="./assets/diamond-frame.png" alt="" aria-hidden="true" />
+        </div>
+      </div>
+
+      <div class="polaroid-meta">
+        <span id="polaroidTitle">✦ 回忆 #1</span>
+        <span class="polaroid-hint">轻点照片翻面写手记</span>
+      </div>
+
+      <div class="polaroid-nav">
+        <button class="nav-btn" id="prevPhotoBtn">← 上一张</button>
+        <button class="nav-btn" id="flipPhotoBtn">↻ 翻面写手记</button>
+        <button class="nav-btn" id="fitPhotoBtn" title="切换满框铺满或完整原图">⤢ 完整图</button>
+        <button class="nav-btn" id="nextPhotoBtn">下一张 →</button>
+        <button class="nav-btn close-btn" id="closePhotoBtn">✕ 挂回树梢</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="./js/interact.js"></script>
+</body>
+</html>
