@@ -190,7 +190,7 @@ function triggerHeartShow(fromGesture = false) {
     clearTimeout(heartBannerTimer);
     heartBannerTimer = setTimeout(() => banner.classList.remove('show'), 5200);
   }
-  showToast(fromGesture ? '🫶 双手比心：为你点亮粉金碎钻爱心 ✨' : '粉金碎钻爱心已绽放 🫶✨');
+  showToast(fromGesture ? '💖 双手比心：为你点亮粉金碎钻爱心 ✨' : '粉金碎钻爱心已绽放 💖✨');
 }
 
 $('rainBtn').addEventListener('click', triggerRain);

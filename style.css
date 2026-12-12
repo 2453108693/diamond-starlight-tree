@@ -420,12 +420,39 @@ html, body {
   transform: translate(-50%, 0) scale(1);
 }
 .heart-banner-orn {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 13px;
-  letter-spacing: 5px;
   color: #ffc2e0;
   text-shadow: 0 0 14px rgba(255, 130, 195, 0.85);
   margin-bottom: 6px;
+}
+.heart-banner-star {
+  opacity: 0.88;
+  font-size: 12px;
+}
+.particle-heart-svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 0 7px rgba(255, 132, 198, 0.92));
+  animation: pHeartBeat 1.5s ease-in-out infinite;
+}
+.particle-heart-svg .ph-tw {
+  animation: pHeartTwinkle 1.6s ease-in-out infinite alternate;
+}
+@keyframes pHeartBeat {
+  0%, 100% { transform: scale(1); }
+  16% { transform: scale(1.16); }
+  30% { transform: scale(1.02); }
+  44% { transform: scale(1.12); }
+  62% { transform: scale(1); }
+}
+@keyframes pHeartTwinkle {
+  0% { opacity: 0.45; }
+  100% { opacity: 1; }
 }
 .heart-banner-text {
   margin: 0;
