@@ -1,7 +1,7 @@
 // 星钻圣诞树 · 高定圣诞元素与极光特效模块
 // 包含：北欧圣诞极光幕布、树身螺旋追光彩灯串、水晶挂球/铃铛/拐杖糖挂件、树底 3D 圣诞礼盒堆、立体六角晶雪花、夜空许愿流星
 import * as THREE from 'three';
-import { TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R } from './config.js';
+import { TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R, PERF } from './config.js';
 
 const AURORA_THEMES = {
   silver:    ['#36f5c7', '#5ec8ff', '#a98bff'],
@@ -28,7 +28,7 @@ const FAIRY_THEMES = {
 // 1. 北欧圣诞极光幕布（远景柔光动态极光带）
 // ============================================================
 function createAuroraCurtain(scene) {
-  const geo = new THREE.PlaneGeometry(88, 26, 64, 12);
+  const geo = new THREE.PlaneGeometry(88, 26, PERF.auroraSegX, 8);
   // 将平面微弯成环抱夜空的弧形幕布
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -116,7 +116,7 @@ function createAuroraCurtain(scene) {
 // 2. 圣诞树螺旋追光彩灯串（190 颗暖金/红宝石/冰蓝小灯泡）
 // ============================================================
 function createFairyLights(root) {
-  const COUNT = 190;
+  const COUNT = PERF.fairyCount;
   const pos = new Float32Array(COUNT * 3);
   const col = new Float32Array(COUNT * 3);
   const heights = new Float32Array(COUNT);
@@ -145,7 +145,7 @@ function createFairyLights(root) {
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
   geo.setAttribute('aIdx', new THREE.BufferAttribute(idxArr, 1));
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = PERF.dpr * PERF.sizeBoost;
   const mat = new THREE.ShaderMaterial({
     vertexShader: `
       attribute float aHeight;
@@ -396,7 +396,7 @@ function createChristmasOrnaments(root, snowflakeTex) {
   const caneTex = makeCandyCaneTex();
   let baubleTexList = ORNAMENT_THEMES.silver.map(makeBaubleTex);
 
-  const COUNT = 44;
+  const COUNT = PERF.ornamentCount;
   const items = [];
   for (let i = 0; i < COUNT; i++) {
     const t = 0.06 + (i / (COUNT - 1)) * 0.84;
@@ -514,7 +514,7 @@ function createBaseGifts(root) {
   const bowGeo = new THREE.TorusGeometry(0.19, 0.045, 6, 14);
 
   const boxes = [];
-  const COUNT = 14;
+  const COUNT = PERF.baseGiftCount;
   for (let i = 0; i < COUNT; i++) {
     const angle = (i / COUNT) * Math.PI * 2 + (i % 2) * 0.18;
     const radius = 3.55 + (i % 3) * 0.95 + Math.random() * 0.35;
@@ -565,7 +565,7 @@ function createCrystalSnowflakes(scene, snowflakeTex) {
   const group = new THREE.Group();
   scene.add(group);
   const flakes = [];
-  const COUNT = 48;
+  const COUNT = PERF.crystalSnowCount;
   for (let i = 0; i < COUNT; i++) {
     const mat = new THREE.SpriteMaterial({
       map: snowflakeTex,
@@ -669,7 +669,7 @@ function createSkyComets(scene, starTex, emitBurstFn) {
 // 7. 🫶 双手比心专属：900 颗粉金碎钻立体心跳爱心特效
 // ============================================================
 function createDiamondHeart(scene, emitBurstFn) {
-  const COUNT = 900;
+  const COUNT = PERF.heartCount;
   const basePos = new Float32Array(COUNT * 3);
   const scatterDir = new Float32Array(COUNT * 3);
   const col = new Float32Array(COUNT * 3);
@@ -711,7 +711,7 @@ function createDiamondHeart(scene, emitBurstFn) {
   geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = PERF.dpr * PERF.sizeBoost;
   const mat = new THREE.ShaderMaterial({
     vertexShader: `
       attribute vec3 aScatter;

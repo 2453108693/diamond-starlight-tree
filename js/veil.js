@@ -1,14 +1,14 @@
-// 星钻圣诞树 · 高密碎钻轻纱笼罩、满钻北极星、漫天碎钻星雪与树梢碎钻相框贴图
+// 星钻圣诞树 · 高密碎钻轻纱笼罩、满钻北极星、100% GPU 驱动漫天碎钻星雪
 import * as THREE from 'three';
-import { TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R } from './config.js';
+import { TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R, PERF } from './config.js';
 
-// 1. 圣诞树外圈「丰盈碎钻笼罩轻纱」（24000 颗无硬边界羽化悬浮碎钻粉 + 柔和钻雾）
+// 1. 圣诞树外圈「丰盈碎钻笼罩轻纱」（电脑 24000 / 手机端轻量化防过度绘制）
 export function createGossamerVeil(root) {
   const veilGroup = new THREE.Group();
   root.add(veilGroup);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const COUNT = 24000;
+  const dpr = PERF.dpr * PERF.sizeBoost;
+  const COUNT = PERF.veilCount;
   const pos = new Float32Array(COUNT * 3);
   const heights = new Float32Array(COUNT);
   const spreads = new Float32Array(COUNT);
@@ -49,6 +49,7 @@ export function createGossamerVeil(root) {
       uniform float uTime;
       uniform float uGrow;
       uniform float uPixelRatio;
+      uniform float uMistMaxPx;
       varying float vAlpha;
       varying float vKind;
       varying float vSpark;
@@ -72,7 +73,7 @@ export function createGossamerVeil(root) {
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float rawSz = mix(1.6 + 1.85 * tw + flash * 2.8, 6.2 + 5.2 * tw, isMist);
-        float maxPx = mix(6.8, 14.0, isMist);
+        float maxPx = mix(6.8, uMistMaxPx, isMist);
         gl_PointSize = rev > 0.01 ? clamp(rawSz * uPixelRatio * (25.0 / max(1.0, -mv.z)), 1.15, maxPx) : 0.0;
         gl_Position = projectionMatrix * mv;
       }
@@ -109,6 +110,7 @@ export function createGossamerVeil(root) {
       uTime: { value: 0 },
       uGrow: { value: 0 },
       uPixelRatio: { value: dpr },
+      uMistMaxPx: { value: PERF.veilMistMaxPx },
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
@@ -127,11 +129,12 @@ export function createDiamondPolaris(root, starTex) {
   starGroup.position.set(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0);
   root.add(starGroup);
 
-  const COUNT = 480;
+  const COUNT = PERF.polarisCount;
+  const coreCount = Math.floor(COUNT * 0.27);
   const pos = new Float32Array(COUNT * 3), sizes = new Float32Array(COUNT), phases = new Float32Array(COUNT), weights = new Float32Array(COUNT);
   for (let i = 0; i < COUNT; i++) {
     let x = 0, y = 0, z = 0, sz = 3.2, w = 0.5;
-    if (i < 130) {
+    if (i < coreCount) {
       const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1), r = Math.pow(Math.random(), 0.55) * 0.34;
       x = r * Math.sin(v) * Math.cos(u); y = r * Math.cos(v) * 1.15; z = r * Math.sin(v) * Math.sin(u) * 0.55;
       sz = 2.6 + Math.random() * 2.8; w = 1.0;
@@ -183,7 +186,7 @@ export function createDiamondPolaris(root, starTex) {
         gl_FragColor = vec4(col, shape * vAlpha);
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uOpacity: { value: 0 } },
+    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: PERF.dpr * PERF.sizeBoost }, uOpacity: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
   const gemStarPoints = new THREE.Points(geo, mat);
@@ -207,9 +210,9 @@ export function createDiamondPolaris(root, starTex) {
   };
 }
 
-// 3. 漫天飘落「碎钻星雪」（替代普通圆糊雪花：1600 颗带棱角与旋转十字火彩的细碎钻石飘落）
+// 3. 漫天飘落「碎钻星雪」（100% GPU 顶点着色器驱动下落与摇曳，零 CPU 循环与零每帧显存上传）
 export function createFallingDiamonds(scene) {
-  const COUNT = 1600;
+  const COUNT = PERF.snowCount;
   const pos = new Float32Array(COUNT * 3);
   const speeds = new Float32Array(COUNT);
   const sizes = new Float32Array(COUNT);
@@ -224,20 +227,24 @@ export function createFallingDiamonds(scene) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
   geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
 
   const mat = new THREE.ShaderMaterial({
     vertexShader: `
-      attribute float aSize; attribute float aPhase;
+      attribute float aSpeed; attribute float aSize; attribute float aPhase;
       uniform float uTime; uniform float uPixelRatio;
       varying float vGlint; varying float vRot;
       void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * aSpeed + 6.0, 36.0) - 6.0;
+        p.x += sin(uTime * 0.9 + aPhase) * 0.45;
         float tw = 0.4 + 0.6 * sin(uTime * 2.8 + aPhase);
         float glint = pow(max(0.0, sin(uTime * 3.9 + aPhase * 1.8)), 8.0);
         vGlint = clamp(tw * 0.6 + glint * 0.95, 0.25, 1.35);
         vRot = uTime * 0.8 + aPhase;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = clamp(aSize * (0.78 + 0.45 * vGlint) * uPixelRatio * (22.0 / max(1.0, -mv.z)), 1.5, 13.5);
         gl_Position = projectionMatrix * mv;
       }
@@ -247,7 +254,6 @@ export function createFallingDiamonds(scene) {
       void main() {
         vec2 uv = gl_PointCoord - 0.5;
         float d = length(uv); if (d > 0.5) discard;
-        // 旋转的小菱形切面 + 细锐十字火彩，像空中一闪一闪飘落的真碎钻
         float cs = cos(vRot), sn = sin(vRot);
         vec2 ruv = mat2(cs, -sn, sn, cs) * uv;
         float diamond = smoothstep(0.18, 0.04, abs(ruv.x) + abs(ruv.y));
@@ -258,63 +264,15 @@ export function createFallingDiamonds(scene) {
         gl_FragColor = vec4(col, shape * clamp(0.52 + 0.48 * vGlint, 0.0, 0.98));
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: PERF.dpr * PERF.sizeBoost } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
-  scene.add(new THREE.Points(geo, mat));
+  const snowPts = new THREE.Points(geo, mat);
+  snowPts.frustumCulled = false;
+  scene.add(snowPts);
 
   return {
-    update(dt, elapsed) {
-      mat.uniforms.uTime.value = elapsed;
-      const arr = geo.attributes.position.array;
-      for (let i = 0; i < COUNT; i++) {
-        arr[i * 3 + 1] -= dt * speeds[i];
-        arr[i * 3] += Math.sin(elapsed * 0.9 + phases[i]) * dt * 0.25;
-        if (arr[i * 3 + 1] < -6) {
-          arr[i * 3 + 1] = 30;
-          arr[i * 3] = (Math.random() - 0.5) * 66;
-        }
-      }
-      geo.attributes.position.needsUpdate = true;
-    },
+    update(_dt, elapsed) { mat.uniforms.uTime.value = elapsed; },
     setTheme(th) { mat.uniforms.uTint.value.set(th.accent); },
   };
-}
-
-// 4. 树上 19 枚微光小照片的精致碎钻镂空相框贴图（告别实心单调白边）
-export function createSparkleFrameTexture() {
-  const s = 256, c = document.createElement('canvas');
-  c.width = s; c.height = s;
-  const ctx = c.getContext('2d');
-  // 细柔发光细边框
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(14, 14, s - 28, s - 28);
-  ctx.strokeStyle = 'rgba(220,242,255,0.38)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(20, 20, s - 40, s - 40);
-
-  // 沿四边镶嵌密密麻麻小碎钻点 + 四角迷你星芒
-  const drawStar = (x, y, r) => {
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4, rad = i % 2 === 0 ? r : r * 0.26;
-      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath(); ctx.fill(); ctx.restore();
-  };
-  for (let i = 0; i < 10; i++) {
-    const p = 18 + (i / 9) * (s - 36);
-    [[p, 14], [p, s - 14], [14, p], [s - 14, p]].forEach(([x, y]) => {
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath(); ctx.arc(x, y, (i % 2 === 0 ? 3.2 : 2.1), 0, Math.PI * 2); ctx.fill();
-    });
-  }
-  drawStar(14, 14, 13); drawStar(s - 14, 14, 11); drawStar(14, s - 14, 11); drawStar(s - 14, s - 14, 13);
-  const tex = new THREE.CanvasTexture(c);
-  tex.needsUpdate = true;
-  return tex;
 }

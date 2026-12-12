@@ -51,6 +51,7 @@ export const TREE_SAND_VERT = `
 `;
 
 export const TREE_SAND_FRAG = `
+  uniform float uGlowBoost;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vAccent;
@@ -69,9 +70,8 @@ export const TREE_SAND_FRAG = `
     float rays = (crossH + crossV) * smoothstep(0.55, 1.0, vAccent) * (0.35 + 0.65 * vFlash);
 
     float shape = clamp(core + rays * 0.96, 0.0, 1.0);
-    // 柔和淡雅高光钻色（比上版柔化约 20% 饱和度，保持璀璨亮度）
     vec3 col = mix(vColor, vec3(1.0), clamp(core * 0.24 + vFlash * 0.28, 0.0, 0.58));
-    col *= (1.04 + 0.38 * vFlash);
+    col *= (1.04 + 0.38 * vFlash) * uGlowBoost;
     gl_FragColor = vec4(col, shape * vAlpha);
   }
 `;
@@ -128,6 +128,7 @@ export const SEA_VERT = `
 `;
 
 export const SEA_FRAG = `
+  uniform float uGlowBoost;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vAudioGlow;
@@ -137,7 +138,7 @@ export const SEA_FRAG = `
     float d = length(uv);
     if (d > 0.5) discard;
     float core = exp(-d * d * 28.0);
-    vec3 col = mix(vColor, vec3(1.0), clamp(vAudioGlow * 0.25, 0.0, 0.4)) * (1.1 + vAudioGlow * 0.35);
+    vec3 col = mix(vColor, vec3(1.0), clamp(vAudioGlow * 0.25, 0.0, 0.4)) * (1.1 + vAudioGlow * 0.35) * uGlowBoost;
     gl_FragColor = vec4(col, core * vAlpha);
   }
 `;
@@ -197,21 +198,7 @@ export function createNeedleStarTexture() {
   return tex;
 }
 
-// 4. 柔和圆润飘雪贴图
-export function createSoftDotTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64; c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.4, 'rgba(255,255,255,0.6)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-
-// 5. 沿树身盘旋而上的极细流光银丝曲线点集（开场跟着领航星一寸寸画出来）
+// 4. 沿树身盘旋而上的极细流光银丝曲线点集（开场跟着领航星一寸寸画出来）
 export function buildSpiralRibbonGeometry(turns, phaseOffset, radiusScale, steps = 420) {
   const pts = new Float32Array((steps + 1) * 3);
   for (let i = 0; i <= steps; i++) {

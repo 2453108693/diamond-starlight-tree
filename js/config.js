@@ -1,8 +1,69 @@
-// 星钻圣诞树 · 四大珠宝色盘、高密极细星沙与银河涟漪星海坐标生成器
+// 星钻圣诞树 · 四大珠宝色盘、桌面/手机自适应性能档、高密极细星沙与银河涟漪星海坐标生成器
 
 export const TREE_BASE_Y = -5.4;
 export const TREE_HEIGHT = 16.0;
 export const TREE_BASE_R = 5.35;
+
+export const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+  || (typeof window !== 'undefined' && window.innerWidth <= 820 && 'ontouchstart' in window);
+
+export const PERF = IS_MOBILE ? {
+  mobile: true,
+  dpr: Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 1.2),
+  antialias: false,
+  useBloom: false,
+  glowBoost: 1.18,
+  sizeBoost: 1.26,
+  treeCount: 14000,
+  seaCount: 13000,
+  veilCount: 5500,
+  veilMistMaxPx: 8.5,
+  polarisCount: 240,
+  snowCount: 520,
+  fairyCount: 110,
+  ornamentCount: 28,
+  baseGiftCount: 10,
+  crystalSnowCount: 22,
+  heartCount: 520,
+  auroraSegX: 28,
+  leadPool: 450,
+  rainPool: 1800,
+  fwPool: 3600,
+  fwScale: 0.55,
+  meteorCount: 16,
+  streamCount: 14,
+  maxPhotoUploadDim: 1600,
+} : {
+  mobile: false,
+  dpr: Math.min((typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1, 2),
+  antialias: true,
+  useBloom: true,
+  glowBoost: 1.0,
+  sizeBoost: 1.0,
+  treeCount: 36000,
+  seaCount: 38000,
+  veilCount: 24000,
+  veilMistMaxPx: 14.0,
+  polarisCount: 480,
+  snowCount: 1600,
+  fairyCount: 190,
+  ornamentCount: 44,
+  baseGiftCount: 14,
+  crystalSnowCount: 48,
+  heartCount: 900,
+  auroraSegX: 64,
+  leadPool: 900,
+  rainPool: 4800,
+  fwPool: 9600,
+  fwScale: 1.0,
+  meteorCount: 26,
+  streamCount: 24,
+  maxPhotoUploadDim: 2048,
+};
+
+if (IS_MOBILE && typeof document !== 'undefined') {
+  document.documentElement.classList.add('is-mobile');
+}
 
 export const THEMES = {
   silver: {
@@ -75,23 +136,7 @@ export const THEMES = {
   },
 };
 
-export const PHOTO_COUNT = 19;
-
-export function getPhotoList() {
-  const list = [];
-  for (let i = 1; i <= PHOTO_COUNT; i++) {
-    list.push({
-      id: `photo-${i}`,
-      index: i,
-      title: `回忆 #${i}`,
-      url: `./photos/(${i}).jpg`,
-      fallbackUrl: `./photos/(${i}).png`,
-    });
-  }
-  return list;
-}
-
-// 生成 32000 颗极细碎钻的 4 种目标形态 + 开场螺旋生长时间权重 births
+// 生成极细碎钻的 4 种目标形态 + 开场螺旋生长时间权重 births
 export function buildTreeSandPositions(count) {
   const tree = new Float32Array(count * 3);
   const ring = new Float32Array(count * 3);

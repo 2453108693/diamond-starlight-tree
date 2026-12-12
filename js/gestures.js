@@ -19,9 +19,10 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   const frameCanvas = document.createElement('canvas');
   const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: true });
 
-  // 预加载共享缓存：避免多次下载 16MB 模型/WASM
-  let visionPromise = null;
-  let modelBytesPromise = null;
+  // 预加载共享缓存 + 浏览器 Cache API 永久离线缓存（二次打开 0 流量秒开；首次在 GitHub Pages 自动并发竞速多 CDN 节点）
+  const CACHE_NAME = 'starlight-mediapipe-v1';
+  let bundlePromise = null;
+  let loadedFromCache = false;
   let modelProgress = 0;
   let progressListener = null;
 
@@ -41,10 +42,6 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   let smoothSpan = 0;
   let hasSmoothSpan = false;
 
-  function resolveAsset(relPath) {
-    return new URL(relPath, document.baseURI).href;
-  }
-
   // 隐藏视频置于不透明 3D 画布底层（z-index: 0），保持真实解码尺寸防止手机浏览器冻结视频流
   function applyHiddenVideoStyle() {
     camBox.style.cssText = 'position:fixed;left:0;top:0;z-index:0;width:160px;height:120px;opacity:0.01;overflow:hidden;border:0;background:transparent;box-shadow:none;pointer-events:none;';
@@ -59,74 +56,175 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   }
   applyHiddenVideoStyle();
 
-  function loadVision() {
-    if (!visionPromise) {
-      const wasmBase = resolveAsset('./vendor/mediapipe/wasm');
-      visionPromise = FilesetResolver.forVisionTasks(wasmBase).then((v) => {
-        if (v?.wasmLoaderPath) fetch(v.wasmLoaderPath).catch(() => {});
-        if (v?.wasmBinaryPath) fetch(v.wasmBinaryPath).catch(() => {});
-        return v;
-      }).catch((err) => {
-        visionPromise = null;
-        throw err;
-      });
-    }
-    return visionPromise;
+  function resolveAsset(relPath) {
+    return new URL(relPath, document.baseURI).href;
   }
 
-  function loadModelBytes() {
-    if (!modelBytesPromise) {
-      const modelUrl = resolveAsset('./vendor/mediapipe/hand_landmarker.task');
-      modelBytesPromise = (async () => {
-        const res = await fetch(modelUrl);
-        if (!res.ok) throw new Error(`模型下载失败 (HTTP ${res.status})`);
-        const total = 7819105;
-        if (!res.body || !res.body.getReader) {
-          const buf = new Uint8Array(await res.arrayBuffer());
-          modelProgress = 100;
-          progressListener?.(100);
-          return buf;
+  // 若部署在 *.github.io/<repo>/，自动生成 jsDelivr 多节点镜像并发竞速，大幅提速国内手机首次拉取
+  function buildCandidateUrls(relPath) {
+    const localUrl = resolveAsset(relPath);
+    const cleanRel = relPath.replace(/^\.\//, '');
+    const host = (typeof location !== 'undefined' ? location.hostname : '') || '';
+    const m = host.match(/^([^.]+)\.github\.io$/i);
+    if (!m) return [localUrl];
+    const owner = m[1];
+    const segs = (location.pathname || '/').split('/').filter(Boolean);
+    const repo = segs[0];
+    if (!repo) return [localUrl];
+    return [
+      `https://cdn.jsdelivr.net/gh/${owner}/${repo}@main/${cleanRel}`,
+      `https://fastly.jsdelivr.net/gh/${owner}/${repo}@main/${cleanRel}`,
+      `https://gcore.jsdelivr.net/gh/${owner}/${repo}@main/${cleanRel}`,
+      localUrl,
+    ];
+  }
+
+  // 并发竞速获取最先返回 HTTP 200 的源，胜出后立即中断其余慢节点
+  async function fetchFastestResponse(urls) {
+    if (urls.length === 1) {
+      const r = await fetch(urls[0]);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r;
+    }
+    const ctrls = urls.map(() => new AbortController());
+    let winnerIdx = -1;
+    try {
+      const res = await Promise.any(urls.map(async (u, idx) => {
+        const r = await fetch(u, { signal: ctrls[idx].signal, mode: 'cors' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        winnerIdx = idx;
+        return r;
+      }));
+      ctrls.forEach((c, idx) => { if (idx !== winnerIdx) { try { c.abort(); } catch {} } });
+      return res;
+    } catch {
+      // 全部并发竞速失败时兜底直连本站路径
+      const r = await fetch(urls[urls.length - 1]);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r;
+    }
+  }
+
+  async function fetchCachedBytes(relPath, mime, expectedBytes, onBytes) {
+    const cacheKey = resolveAsset(relPath);
+    // 1. 优先命中手机本地永久 Cache Storage（二次访问 0 网络耗时）
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          const buf = new Uint8Array(await hit.arrayBuffer());
+          if (buf.byteLength > 1024) {
+            onBytes?.(buf.byteLength);
+            return { bytes: buf, fromCache: true };
+          }
         }
-        const reader = res.body.getReader();
-        const chunks = [];
-        let received = 0;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          received += value.byteLength;
-          modelProgress = Math.min(99, Math.round((received / total) * 100));
-          progressListener?.(modelProgress);
-        }
-        const merged = new Uint8Array(received);
-        let offset = 0;
-        for (const c of chunks) {
-          merged.set(c, offset);
-          offset += c.byteLength;
-        }
+      } catch {}
+    }
+
+    // 2. 首次访问：多 CDN + 本站竞速下载并流式统计真实进度（中途断流自动回退本站）
+    async function readResponseBytes(res) {
+      if (!res.body || !res.body.getReader) {
+        const b = new Uint8Array(await res.arrayBuffer());
+        onBytes?.(b.byteLength);
+        return b;
+      }
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        onBytes?.(Math.min(expectedBytes, received));
+      }
+      const b = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) { b.set(c, offset); offset += c.byteLength; }
+      onBytes?.(expectedBytes);
+      return b;
+    }
+
+    let bytes;
+    try {
+      const res = await fetchFastestResponse(buildCandidateUrls(relPath));
+      bytes = await readResponseBytes(res);
+    } catch {
+      const fallback = await fetch(cacheKey);
+      if (!fallback.ok) throw new Error(`HTTP ${fallback.status}`);
+      bytes = await readResponseBytes(fallback);
+    }
+
+    // 3. 写入本地 Cache Storage 永久持久化
+    if (typeof caches !== 'undefined') {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(cacheKey, new Response(bytes, {
+          status: 200,
+          headers: { 'Content-Type': mime },
+        }));
+      } catch {}
+    }
+    return { bytes, fromCache: false };
+  }
+
+  function loadMediaPipeBundle() {
+    if (!bundlePromise) {
+      bundlePromise = (async () => {
+        const simd = await FilesetResolver.isSimdSupported();
+        const suffix = simd ? 'wasm_internal' : 'wasm_nosimd_internal';
+        const loaderRel = `./vendor/mediapipe/wasm/vision_${suffix}.js`;
+        const wasmRel = `./vendor/mediapipe/wasm/vision_${suffix}.wasm`;
+        const modelRel = './vendor/mediapipe/hand_landmarker.task';
+
+        const expLoader = 206000;
+        const expWasm = 8690000;
+        const expModel = 7819105;
+        const totalExp = expLoader + expWasm + expModel;
+        const got = [0, 0, 0];
+        const report = (idx, n) => {
+          got[idx] = n;
+          const pct = Math.min(99, Math.round(((got[0] + got[1] + got[2]) / totalExp) * 100));
+          if (pct > modelProgress) {
+            modelProgress = pct;
+            progressListener?.(pct);
+          }
+        };
+
+        // 三个文件并行下载/读本地缓存，手机首屏即可跑满带宽
+        const [loaderRes, wasmRes, modelRes] = await Promise.all([
+          fetchCachedBytes(loaderRel, 'text/javascript; charset=utf-8', expLoader, (n) => report(0, n)),
+          fetchCachedBytes(wasmRel, 'application/wasm', expWasm, (n) => report(1, n)),
+          fetchCachedBytes(modelRel, 'application/octet-stream', expModel, (n) => report(2, n)),
+        ]);
+
+        loadedFromCache = loaderRes.fromCache && wasmRes.fromCache && modelRes.fromCache;
         modelProgress = 100;
         progressListener?.(100);
-        return merged;
+
+        const wasmLoaderPath = URL.createObjectURL(new Blob([loaderRes.bytes], { type: 'text/javascript' }));
+        const wasmBinaryPath = URL.createObjectURL(new Blob([wasmRes.bytes], { type: 'application/wasm' }));
+        return { vision: { wasmLoaderPath, wasmBinaryPath }, modelBytes: modelRes.bytes };
       })().catch((err) => {
-        modelBytesPromise = null;
+        bundlePromise = null;
         modelProgress = 0;
         throw err;
       });
     }
-    return modelBytesPromise;
+    return bundlePromise;
   }
 
-  // 页面点亮 3.5 秒后静默预加载，点击开手势即可秒开
+  // 页面点亮 1.2 秒后静默预加载/读取本地缓存，看完开场动画即可秒开手势
   setTimeout(() => {
     if (document.hidden) return;
-    loadVision().catch(() => {});
-    loadModelBytes().catch(() => {});
-  }, 3500);
+    loadMediaPipeBundle().catch(() => {});
+  }, 1200);
 
   async function ensureLandmarker() {
     if (handLandmarker) return handLandmarker;
-    const [vision, modelBytes] = await Promise.all([loadVision(), loadModelBytes()]);
-    gestureBtn.textContent = '✋ 初始化双手识别引擎…';
+    const { vision, modelBytes } = await loadMediaPipeBundle();
+    gestureBtn.textContent = loadedFromCache ? '✋ 缓存秒开中…' : '✋ 初始化双手识别引擎…';
 
     const commonOpts = {
       runningMode: 'VIDEO',

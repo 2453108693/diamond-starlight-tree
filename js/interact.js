@@ -557,6 +557,8 @@ $('musicFileInput').addEventListener('change', async (e) => {
 const freqData = new Uint8Array(128);
 (function tickBeat() {
   requestAnimationFrame(tickBeat);
+  if (document.hidden) return;
+  if (audioMode === 'off' && app.ctrl.beat < 0.001) return;
   let tBass = 0, tMid = 0, tTreble = 0;
   if ((audioMode === 'file' || audioMode === 'mic' || audioMode === 'tab') && analyser) {
     analyser.getByteFrequencyData(freqData);

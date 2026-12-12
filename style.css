@@ -444,3 +444,18 @@ html, body {
   .dock { top: auto; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; width: auto; transform: none; max-height: 44vh; overflow-y: auto; }
   .dock.ui-hidden { transform: translateY(20px); }
 }
+
+/* 移动端省电优化：移除覆盖在实时 3D WebGL 上的高开销高斯模糊，改用半透星夜玻璃 */
+.is-mobile .dock-tab,
+.is-mobile .bottom-bar,
+.is-mobile .dock,
+.is-mobile .modal-mask,
+.is-mobile .nav-btn {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.is-mobile .dock-tab,
+.is-mobile .bottom-bar { background: rgba(6, 14, 30, 0.78); }
+.is-mobile .dock { background: rgba(6, 14, 30, 0.88); }
+.is-mobile .modal-mask { background: rgba(3, 7, 18, 0.84); }
+.is-mobile .arc-title-svg { filter: none; }

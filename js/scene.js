@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {
-  THEMES, TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R,
+  THEMES, TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R, PERF,
   buildTreeSandPositions, buildGalaxySea,
 } from './config.js';
 import {
@@ -18,8 +18,8 @@ import { createStarEffects } from './effects.js';
 import { createSantaSystem } from './santa.js';
 import { createChristmasDecor } from './christmas.js';
 
-const TREE_COUNT = 36000;
-const SEA_COUNT = 38000;
+const TREE_COUNT = PERF.treeCount;
+const SEA_COUNT = PERF.seaCount;
 const PHOTO_SIZES = [0.64, 0.38, 0.54, 0.42, 0.60, 0.36, 0.48, 0.58, 0.40, 0.46];
 
 // 开场三幕舒缓节奏参数（总计约 11 秒）
@@ -36,17 +36,26 @@ export function createStarlightScene(container, onPhotoClick) {
   camera.position.set(0, 7.2, 30.2);
   camera.lookAt(0, 2.45, 0);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: PERF.antialias,
+    alpha: false,
+    powerPreference: PERF.mobile ? 'default' : 'high-performance',
+  });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(PERF.dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = PERF.useBloom ? 1.05 : 1.16;
+  renderer.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
   container.appendChild(renderer.domElement);
 
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.38, 0.78);
-  composer.addPass(bloomPass);
+  let composer = null;
+  let bloomPass = null;
+  if (PERF.useBloom) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.38, 0.78);
+    composer.addPass(bloomPass);
+  }
 
   const root = new THREE.Group();
   scene.add(root);
@@ -59,7 +68,7 @@ export function createStarlightScene(container, onPhotoClick) {
   // 连通星尘粒子喷射，让圣诞老人雪橇飞行带星光尾迹、礼物落海炸开碎钻星花！
   const santa = createSantaSystem(scene, effects.emitSkySparkBurst);
   const decor = createChristmasDecor(root, scene, starTex, effects.emitSkySparkBurst);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = PERF.dpr * PERF.sizeBoost;
 
   // 1. 脚下浩瀚螺旋银河涟漪星海（38000 颗细沙，慢慢旋转绽开）
   const seaData = buildGalaxySea(SEA_COUNT);
@@ -75,6 +84,7 @@ export function createStarlightScene(container, onPhotoClick) {
       uTime: { value: 0 }, uPixelRatio: { value: dpr },
       uSeaReveal: { value: 0 }, uPulseR: { value: 0 },
       uBass: { value: 0 }, uMid: { value: 0 }, uTreble: { value: 0 },
+      uGlowBoost: { value: PERF.glowBoost },
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
   });
@@ -101,7 +111,11 @@ export function createStarlightScene(container, onPhotoClick) {
 
   const treeMat = new THREE.ShaderMaterial({
     vertexShader: TREE_SAND_VERT, fragmentShader: TREE_SAND_FRAG,
-    uniforms: { uTime: { value: 0 }, uPixelRatio: { value: dpr }, uGrow: { value: 0 }, uSweep: { value: 0 }, uBeat: { value: 0 } },
+    uniforms: {
+      uTime: { value: 0 }, uPixelRatio: { value: dpr },
+      uGrow: { value: 0 }, uSweep: { value: 0 }, uBeat: { value: 0 },
+      uGlowBoost: { value: PERF.glowBoost },
+    },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
   });
   root.add(new THREE.Points(treeGeo, treeMat));
@@ -172,25 +186,34 @@ export function createStarlightScene(container, onPhotoClick) {
       rimMesh.userData = { photoIndex: idx, item };
       cardGroup.add(picMesh, rimMesh);
 
-      const applyTex = (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        const img = tex.image;
-        if (img?.width && img?.height) {
-          const imgAsp = img.width / img.height;
-          if (imgAsp > boxAsp) {
-            tex.repeat.set(boxAsp / imgAsp, 1);
-            tex.offset.set((1 - boxAsp / imgAsp) / 2, 0);
-          } else {
-            tex.repeat.set(1, imgAsp / boxAsp);
-            tex.offset.set(0, (1 - imgAsp / boxAsp) / 2);
-          }
-        }
-        picMat.color.setRGB(0.92, 0.92, 0.92);
-        picMat.map = tex;
-        picMat.needsUpdate = true;
+      // 树梢挂件缩略图化（256×320），显存占用下降 200 倍；点开浮层仍展示高清原图
+      const loadThumb = (src, onFail) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          const tw = 256, th = Math.round(256 / boxAsp);
+          const cv = document.createElement('canvas');
+          cv.width = tw; cv.height = th;
+          const ctx = cv.getContext('2d');
+          const imgAsp = img.width / Math.max(1, img.height);
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (imgAsp > boxAsp) { sw = sh * boxAsp; sx = (img.width - sw) * 0.5; }
+          else { sh = sw / boxAsp; sy = (img.height - sh) * 0.5; }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, tw, th);
+          const tex = new THREE.CanvasTexture(cv);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          picMat.color.setRGB(0.92, 0.92, 0.92);
+          picMat.map = tex;
+          picMat.needsUpdate = true;
+        };
+        img.onerror = () => { if (onFail) onFail(); };
+        img.src = src;
       };
-      loader.load(item.url, applyTex, undefined, () => {
-        if (item.fallbackUrl) loader.load(item.fallbackUrl, applyTex);
+      loadThumb(item.url, () => {
+        if (item.fallbackUrl) loadThumb(item.fallbackUrl);
       });
 
       const nebAng = idx * 2.39996, nebR = 6.8 + (idx % 3) * 2.0;
@@ -343,14 +366,19 @@ export function createStarlightScene(container, onPhotoClick) {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    composer.setSize(window.innerWidth, window.innerHeight);
+    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+    if (bloomPass) bloomPass.resolution.set(window.innerWidth, window.innerHeight);
   });
 
   const invRootQuat = new THREE.Quaternion();
   const clock = new THREE.Clock();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) clock.getDelta();
+  });
 
   function animate() {
     requestAnimationFrame(animate);
+    if (document.hidden) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
     introTime += dt;
@@ -453,7 +481,8 @@ export function createStarlightScene(container, onPhotoClick) {
     diamondSnow.update(dt, elapsed);
     santa.update(dt, elapsed);
     effects.updateTransients(dt, elapsed);
-    composer.render();
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
   }
   animate();
 
