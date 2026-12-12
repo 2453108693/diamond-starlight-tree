@@ -16,6 +16,7 @@ import {
 } from './veil.js';
 import { createStarEffects } from './effects.js';
 import { createSantaSystem } from './santa.js';
+import { createChristmasDecor } from './christmas.js';
 
 const TREE_COUNT = 36000;
 const SEA_COUNT = 38000;
@@ -55,7 +56,9 @@ export function createStarlightScene(container, onPhotoClick) {
   const veil = createGossamerVeil(root);
   const polaris = createDiamondPolaris(root, starTex);
   const diamondSnow = createFallingDiamonds(scene);
-  const santa = createSantaSystem(scene, null);
+  // 连通星尘粒子喷射，让圣诞老人雪橇飞行带星光尾迹、礼物落海炸开碎钻星花！
+  const santa = createSantaSystem(scene, effects.emitSkySparkBurst);
+  const decor = createChristmasDecor(root, scene, starTex, effects.emitSkySparkBurst);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   // 1. 脚下浩瀚螺旋银河涟漪星海（38000 颗细沙，慢慢旋转绽开）
@@ -82,6 +85,7 @@ export function createStarlightScene(container, onPhotoClick) {
   const shapes = buildTreeSandPositions(TREE_COUNT);
   const curPos = new Float32Array(shapes.tree);
   let targetPos = shapes.tree;
+  let morphActive = false;
   const treeGeo = new THREE.BufferGeometry();
   treeGeo.setAttribute('position', new THREE.BufferAttribute(curPos, 3));
   treeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TREE_COUNT * 3), 3));
@@ -239,6 +243,7 @@ export function createStarlightScene(container, onPhotoClick) {
     polaris.setTheme(th);
     diamondSnow.setTheme(th);
     santa.setTheme(th);
+    decor.setTheme(key, th);
     effects.setEffectTheme(key, th);
 
     const tc = new THREE.Color();
@@ -264,6 +269,7 @@ export function createStarlightScene(container, onPhotoClick) {
     if (!shapes[key]) return;
     activeShape = key;
     targetPos = shapes[key];
+    morphActive = true;
     const isTree = key === 'tree';
     ribbon1.visible = isTree;
     ribbon2.visible = isTree;
@@ -303,6 +309,23 @@ export function createStarlightScene(container, onPhotoClick) {
     beat: 0, bass: 0, mid: 0, treble: 0,
   };
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
+  const tapPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.0);
+  const tapHitPt = new THREE.Vector3();
+  let extraPulseR = -1;
+
+  function triggerSeaPulse() {
+    extraPulseR = 0.2;
+  }
+
+  function burstAtScreen(clientX, clientY) {
+    pointer.x = (clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    if (raycaster.ray.intersectPlane(tapPlane, tapHitPt)) {
+      effects.emitSkySparkBurst(tapHitPt.x, tapHitPt.y, tapHitPt.z, 22, 1.35, 0.35);
+    }
+  }
+
   function hitTestPhoto(clientX, clientY) {
     if (!photosVisible) return false;
     pointer.x = (clientX / window.innerWidth) * 2 - 1;
@@ -372,10 +395,17 @@ export function createStarlightScene(container, onPhotoClick) {
       starOpacity = easeOut;
       starScale = easeOut * (1.0 + 0.06 * Math.sin(elapsed * 2.5) + ctrl.beat * 0.18);
       treeMat.uniforms.uSweep.value = Math.min(1.2, after * 0.75);
-      seaMat.uniforms.uPulseR.value = Math.min(28, after * 14.0);
+      if (extraPulseR >= 0) {
+        extraPulseR += dt * 15.0;
+        seaMat.uniforms.uPulseR.value = extraPulseR;
+        if (extraPulseR > 28) extraPulseR = -1;
+      } else {
+        seaMat.uniforms.uPulseR.value = Math.min(28, after * 14.0);
+      }
     }
 
     veil.update(elapsed, grow);
+    decor.update(dt, elapsed, grow, activeShape === 'tree', ctrl.beat);
 
     // 缓缓优雅自转
     if (ctrl.autoSpin) ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16);
@@ -391,10 +421,22 @@ export function createStarlightScene(container, onPhotoClick) {
     invRootQuat.copy(root.quaternion).invert();
     polaris.update(elapsed, starOpacity, starScale, invRootQuat, camera.quaternion);
 
-    const posArr = treeGeo.attributes.position.array;
     const speed = Math.min(1, dt * 3.6);
-    for (let i = 0; i < posArr.length; i++) posArr[i] += (targetPos[i] - posArr[i]) * speed;
-    treeGeo.attributes.position.needsUpdate = true;
+    if (morphActive) {
+      const posArr = treeGeo.attributes.position.array;
+      let maxDiff = 0;
+      for (let i = 0; i < posArr.length; i++) {
+        const d = targetPos[i] - posArr[i];
+        const ad = d < 0 ? -d : d;
+        if (ad > maxDiff) maxDiff = ad;
+        posArr[i] += d * speed;
+      }
+      if (maxDiff < 0.004) {
+        posArr.set(targetPos);
+        morphActive = false;
+      }
+      treeGeo.attributes.position.needsUpdate = true;
+    }
 
     const targetPhotoScale = activeShape === 'tree' ? 1.0 : 2.15;
     photoGroup.children.forEach((cg, idx) => {
@@ -415,12 +457,27 @@ export function createStarlightScene(container, onPhotoClick) {
   }
   animate();
 
+  function triggerCelebration() {
+    decor.pulseCelebration(1.5);
+    triggerSeaPulse();
+    effects.triggerDiamondRain(9.0);
+    effects.triggerAuroraRise(8.0);
+    santa.launchSanta();
+    effects.spawnFirework();
+    setTimeout(() => { effects.spawnFirework(); triggerSeaPulse(); }, 320);
+    setTimeout(() => effects.spawnFirework(), 720);
+    setTimeout(() => effects.spawnFirework(), 1180);
+  }
+
   return {
     setTheme, setShape, setPhotosVisible, setPhotoHiddenIndex, getPhotoScreenOffset, replayIntro, rebuildPhotos,
-    triggerDiamondRain: () => effects.triggerDiamondRain(8.0),
-    triggerSanta: () => santa.launchSanta(),
-    spawnFirework: () => effects.spawnFirework(),
-    launchWishStar: () => effects.launchWishStar(activeTheme),
+    triggerDiamondRain: () => { effects.triggerDiamondRain(8.0); decor.pulseAurora(0.7); },
+    triggerAuroraRise: () => { effects.triggerAuroraRise(7.5); decor.pulseAurora(1.1); triggerSeaPulse(); },
+    triggerCelebration,
+    triggerSanta: () => { santa.launchSanta(); decor.pulseAurora(0.8); },
+    spawnFirework: () => { effects.spawnFirework(); decor.pulseAurora(0.65); triggerSeaPulse(); },
+    launchWishStar: () => { effects.launchWishStar(activeTheme); decor.pulseAurora(0.9); },
+    burstAtScreen,
     hitTestPhoto, ctrl,
     get photos() { return photos; },
   };

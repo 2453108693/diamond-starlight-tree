@@ -179,14 +179,14 @@ html, body {
 .action-col { display: flex; flex-direction: column; gap: 5px; }
 .file-btn { display: block; }
 
-/* 后台静默手势捕捉：隐藏左下角摄像头画面与标签，仅保留 1px 隐藏视频流避免移动端休眠断帧 */
+/* 后台静默手势捕捉：置于不透明 3D 画布底层（z-index: 0），保持真实尺寸防手机浏览器冻结视频解码，前端完全不可见 */
 .cam-box {
-  position: fixed; left: 0; bottom: 0; z-index: -1;
-  width: 1px; height: 1px; opacity: 0.001;
+  position: fixed; left: 0; top: 0; z-index: 0;
+  width: 160px; height: 120px; opacity: 0.01;
   overflow: hidden; border: 0; background: transparent; box-shadow: none;
   pointer-events: none;
 }
-.cam-box video { display: block; width: 1px; height: 1px; opacity: 0.001; pointer-events: none; }
+.cam-box video { display: block; width: 160px; height: 120px; object-fit: cover; pointer-events: none; }
 .cam-tag { display: none; }
 
 /* 模态与许愿卡片 */

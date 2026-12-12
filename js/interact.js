@@ -83,7 +83,11 @@ window.addEventListener('pointermove', (e) => {
 function endPointer(e) {
   const wasSingle = activePointers.size === 1 && dragging;
   activePointers.delete(e.pointerId);
-  if (wasSingle && !moved) app.hitTestPhoto(e.clientX, e.clientY);
+  if (wasSingle && !moved) {
+    if (!app.hitTestPhoto(e.clientX, e.clientY)) {
+      app.burstAtScreen(e.clientX, e.clientY);
+    }
+  }
   if (activePointers.size === 1) {
     const [rem] = [...activePointers.values()];
     dragging = true; moved = true; lastX = rem.x; lastY = rem.y;
@@ -136,8 +140,19 @@ function triggerRain() {
   app.triggerDiamondRain();
   showToast('天降钻石银河雨 ☄');
 }
+function triggerAurora() {
+  app.triggerAuroraRise();
+  showToast('地起极光星潮扶摇直上夜空 🌌');
+}
+function triggerCelebrate() {
+  app.triggerCelebration();
+  showToast('圣诞狂欢盛典：极光 · 雪橇 · 银河雨 · 四层烟花齐绽放 🎄✨');
+}
 $('rainBtn').addEventListener('click', triggerRain);
 $('quickRainBtn').addEventListener('click', triggerRain);
+$('auroraBtn').addEventListener('click', triggerAurora);
+$('celebrateBtn').addEventListener('click', triggerCelebrate);
+$('quickCelebrateBtn').addEventListener('click', triggerCelebrate);
 $('santaBtn').addEventListener('click', () => {
   app.triggerSanta();
   showToast('圣诞老人驾着星光雪橇飞来洒礼物啦 🎅');
@@ -540,8 +555,13 @@ createGestureController({
       app.spawnFirework();
       setTimeout(() => app.spawnFirework(), 260);
       setTimeout(() => app.spawnFirework(), 540);
-      showToast('左右高空盛大五彩烟花绽放 ✺');
+      showToast('左右高空盛大四层碎钻烟花绽放 ✺');
     },
     onDiamondRain: triggerRain,
+    onAuroraRise: triggerAurora,
+    onSanta: () => {
+      app.triggerSanta();
+      showToast('👍 点赞召唤：圣诞老人驾星光雪橇洒礼物来啦 🎅');
+    },
   },
 });

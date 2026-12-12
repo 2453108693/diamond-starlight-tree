@@ -170,11 +170,24 @@ export function createStarEffects(root, scene, starTex) {
     if (emitNow) emitSparkBurst(x, y, z, 11, 1.05, 0.25);
   }
 
-  // 2. 单指左滑：天降「碎钻银河流星雨」（星沙长尾）
+  // 2. 单指左滑：天降「碎钻银河流星雨」（星沙长尾） + 世界空间星尘喷射池（供圣诞老人、流星、点击星花共用）
   const METEOR_COUNT = 26;
   const meteors = Array.from({ length: METEOR_COUNT }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, active: false, wait: 0 }));
-  const rainPool = createSparkPool(scene, 3600, dpr);
+  const rainPool = createSparkPool(scene, 4800, dpr);
   let rainRemaining = 0;
+
+  function emitSkySparkBurst(x, y, z, count, speedMul = 1.0, upward = 0.0) {
+    const palette = THEMES[activeThemeKey].treeColors;
+    for (let k = 0; k < count; k++) {
+      const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
+      const sp = (0.55 + Math.random() * 2.1) * speedMul;
+      rainPool.spawnOne(
+        x + (Math.random() - 0.5) * 0.16, y + (Math.random() - 0.5) * 0.16, z + (Math.random() - 0.5) * 0.16,
+        Math.sin(v) * Math.cos(u) * sp, Math.cos(v) * sp * 0.85 + upward, Math.sin(v) * Math.sin(u) * sp,
+        palette[Math.floor(Math.random() * palette.length)], 2.4 + Math.random() * 4.6, 0.55 + Math.random() * 0.8
+      );
+    }
+  }
 
   function respawnMeteor(m, staggered = false) {
     m.x = -8 + Math.random() * 34; m.y = 14 + Math.random() * 14; m.z = -14 + Math.random() * 22;
@@ -210,50 +223,83 @@ export function createStarEffects(root, scene, starTex) {
     streams.forEach((st) => { if (!st.active) respawnStream(st, true); });
   }
 
-  // 4. 超大丰满层层叠叠「五颜六色三层高定碎钻牡丹烟花」（520 颗/朵，画面左右高空盛大绽放，4 主题通用）
-  const fwPool = createSparkPool(scene, 7200, dpr);
+  // 4. 超大丰满层层叠叠「四层环形五彩碎钻牡丹烟花 + 二次闪烁星瀑」（画面左右高空盛大绽放）
+  const fwPool = createSparkPool(scene, 9600, dpr);
   let fwSideToggle = -1;
 
   function spawnFirework(customOrigin) {
     let o = customOrigin;
     if (!o) {
       fwSideToggle = -fwSideToggle;
-      const sideX = fwSideToggle * (10.2 + Math.random() * 6.2);
-      o = new THREE.Vector3(sideX, 4.6 + Math.random() * 7.0, -4.5 + Math.random() * 5.5);
+      const sideX = fwSideToggle * (9.5 + Math.random() * 6.5);
+      o = new THREE.Vector3(sideX, 4.8 + Math.random() * 7.2, -4.5 + Math.random() * 5.5);
     }
     const pal = RAINBOW_FIREWORKS[Math.floor(Math.random() * RAINBOW_FIREWORKS.length)];
 
-    // 第一层：超大丰满五彩外牡丹花冠（240 颗，高初速大半径 + 漫长绚丽拖坠）
+    // 第一层：超大丰满五彩外牡丹花冠（240 颗）
     for (let i = 0; i < 240; i++) {
       const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
-      const sp = 6.6 + Math.random() * 4.2;
+      const sp = 6.8 + Math.random() * 4.4;
       const col = pal.outer[Math.floor((u / (Math.PI * 2)) * pal.outer.length) % pal.outer.length];
       fwPool.spawnOne(
         o.x, o.y, o.z,
         Math.sin(v) * Math.cos(u) * sp, Math.cos(v) * sp + 1.4, Math.sin(v) * Math.sin(u) * sp,
-        col, 4.4 + Math.random() * 5.4, 2.05 + Math.random() * 1.05
+        col, 4.6 + Math.random() * 5.6, 2.15 + Math.random() * 1.05
       );
     }
-    // 第二层：饱满撞色中花冠（170 颗，层层叠叠立体层次）
+    // 第二层：饱满撞色中花冠（170 颗）
     for (let i = 0; i < 170; i++) {
       const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
-      const sp = 3.8 + Math.random() * 2.8;
+      const sp = 3.9 + Math.random() * 2.9;
       fwPool.spawnOne(
         o.x, o.y, o.z,
         Math.sin(v) * Math.cos(u) * sp, Math.cos(v) * sp + 0.9, Math.sin(v) * Math.sin(u) * sp,
-        pal.mid[i % pal.mid.length], 3.8 + Math.random() * 4.4, 1.65 + Math.random() * 0.85
+        pal.mid[i % pal.mid.length], 3.8 + Math.random() * 4.6, 1.7 + Math.random() * 0.85
       );
     }
-    // 第三层：密镶璀璨星钻花心 + 细碎流苏星花（110 颗）
+    // 第三层：密镶璀璨星钻花心（110 颗）
     for (let i = 0; i < 110; i++) {
       const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
       const sp = 1.4 + Math.random() * 2.2;
       fwPool.spawnOne(
         o.x, o.y, o.z,
         Math.sin(v) * Math.cos(u) * sp, Math.cos(v) * sp + 0.5, Math.sin(v) * Math.sin(u) * sp,
-        pal.core[i % pal.core.length], 3.2 + Math.random() * 4.2, 1.35 + Math.random() * 0.8
+        pal.core[i % pal.core.length], 3.2 + Math.random() * 4.4, 1.4 + Math.random() * 0.8
       );
     }
+    // 第四层：斜倾星钻土星光环（72 颗规则环状礼花）
+    const ringTiltX = (Math.random() - 0.5) * 0.9;
+    const ringTiltZ = (Math.random() - 0.5) * 0.9;
+    const cx = Math.cos(ringTiltX), sx = Math.sin(ringTiltX);
+    const cz = Math.cos(ringTiltZ), sz = Math.sin(ringTiltZ);
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const sp = 5.4 + Math.random() * 0.7;
+      let vx = Math.cos(a) * sp, vy = 0, vz = Math.sin(a) * sp;
+      const ny = vy * cx - vz * sx, nz = vy * sx + vz * cx;
+      const fx = vx * cz - ny * sz, fy = vx * sz + ny * cz;
+      fwPool.spawnOne(
+        o.x, o.y, o.z,
+        fx, fy + 1.0, nz,
+        i % 2 === 0 ? '#ffffff' : '#ffe896', 4.2 + Math.random() * 3.4, 1.55 + Math.random() * 0.5
+      );
+    }
+    // 二次微爆闪粉（绽放 0.38s 后在外围亮起金色爆裂星尘）
+    setTimeout(() => {
+      for (let i = 0; i < 55; i++) {
+        const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
+        const rad = 2.6 + Math.random() * 2.4;
+        const bx = o.x + Math.sin(v) * Math.cos(u) * rad;
+        const by = o.y + Math.cos(v) * rad * 0.85;
+        const bz = o.z + Math.sin(v) * Math.sin(u) * rad;
+        fwPool.spawnOne(
+          bx, by, bz,
+          (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 2.0, (Math.random() - 0.5) * 2.2,
+          i % 3 === 0 ? '#ffffff' : pal.outer[i % pal.outer.length],
+          3.4 + Math.random() * 4.2, 0.75 + Math.random() * 0.55
+        );
+      }
+    }, 380);
   }
 
   // 5. 许愿流星
@@ -354,7 +400,7 @@ export function createStarEffects(root, scene, starTex) {
   }
 
   return {
-    resetTrail, updateLeadStar, emitSparkBurst,
+    resetTrail, updateLeadStar, emitSparkBurst, emitSkySparkBurst,
     triggerDiamondRain, triggerAuroraRise, spawnFirework, launchWishStar,
     updateTransients, setEffectTheme,
   };
