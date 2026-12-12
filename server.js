@@ -1,10 +1,12 @@
-// 零依赖本地静态服务器：自动扫描 photos/ 文件夹生成 manifest.json，严格设置 ES Module / WASM MIME
+// 零依赖本地静态服务器：自动扫描 photos/ 生成 manifest.json、自动避开占用端口、启动后自动打开浏览器
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { exec } = require('child_process');
 
 const ROOT = __dirname;
-const PORT = Number(process.env.PORT) || 8932;
+const START_PORT = Number(process.env.PORT) || 8932;
+const AUTO_OPEN = process.env.NO_OPEN !== '1';
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -34,7 +36,17 @@ function scanPhotosManifest() {
     .filter((f) => !f.startsWith('.') && IMAGE_EXT.has(path.extname(f).toLowerCase()))
     .sort();
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(files, null, 2), 'utf8');
-  console.log(`📸 已扫描 photos/ 文件夹：共 ${files.length} 张照片`);
+  console.log(`已扫描 photos/ 文件夹：共 ${files.length} 张照片`);
+}
+
+function openBrowser(url) {
+  if (!AUTO_OPEN) return;
+  const cmd = process.platform === 'win32'
+    ? `start "" "${url}"`
+    : process.platform === 'darwin'
+      ? `open "${url}"`
+      : `xdg-open "${url}"`;
+  exec(cmd, () => {});
 }
 
 scanPhotosManifest();
@@ -70,7 +82,20 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`✨ 星钻圣诞树（网页版 v1.0.1）已点亮：http://127.0.0.1:${PORT}/`);
+let currentPort = START_PORT;
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE' && currentPort < START_PORT + 20) {
+    currentPort += 1;
+    server.listen(currentPort, '127.0.0.1');
+  } else {
+    console.error('启动失败:', err);
+    process.exit(1);
+  }
+});
+
+server.listen(currentPort, '127.0.0.1', () => {
+  const url = `http://127.0.0.1:${currentPort}/`;
+  console.log(`星钻圣诞树已启动：${url}`);
   console.log('玩完后直接关闭此窗口即可停止本地服务。');
+  openBrowser(url);
 });

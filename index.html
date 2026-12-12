@@ -80,13 +80,14 @@
     <div class="dock-section">
       <div class="dock-label">仪式与彩蛋</div>
       <div class="action-col">
-        <button class="action-btn" id="celebrateBtn">🎄 圣诞狂欢盛典（全特效齐放）</button>
+        <button class="action-btn" id="celebrateBtn">🎄 圣诞狂欢盛典（🤟我爱你）</button>
+        <button class="action-btn" id="heartBtn">🫶 绽放星钻爱心（双手比心）</button>
         <button class="action-btn" id="replayDockBtn">↺ 重播星星点亮</button>
-        <button class="action-btn" id="rainBtn">☄ 钻石银河雨（左滑）</button>
-        <button class="action-btn" id="auroraBtn">🌌 极光星潮升空（上滑）</button>
+        <button class="action-btn" id="rainBtn">☄ 钻石银河雨（☝️左滑）</button>
+        <button class="action-btn" id="auroraBtn">🌌 极光星潮升空（☝️上滑）</button>
         <button class="action-btn" id="santaBtn">🎅 圣诞老人洒礼物（👍点赞）</button>
-        <button class="action-btn" id="wishBtn">★ 放飞许愿星</button>
-        <button class="action-btn" id="fireworkBtn">✺ 盛大四层烟花（右滑/比耶）</button>
+        <button class="action-btn" id="wishBtn">★ 放飞许愿星（🙏合十）</button>
+        <button class="action-btn" id="fireworkBtn">✺ 盛大四层烟花（☝️右滑/✌️比耶）</button>
         <button class="action-btn active" id="togglePhotosBtn">◈ 记忆星片：开</button>
         <button class="action-btn" id="randomPhotoBtn">❖ 抽一张回忆照片</button>
         <label class="action-btn file-btn">
@@ -102,6 +103,24 @@
           <input type="file" id="musicFileInput" accept="audio/*" hidden />
         </label>
         <button class="action-btn" id="gestureBtn">✋ 手势控制：关</button>
+        <details class="gesture-cheat">
+          <summary>📖 全部 13 种单/双手手势速查</summary>
+          <div class="gesture-cheat-body">
+            <div><b>✊ 握拳</b>：聚拢成树 / 挂回照片</div>
+            <div><b>🖐 张手</b>：散开星云 · 移掌旋树</div>
+            <div><b>👌 OK 捏合</b>：召唤 / 切换回忆照片</div>
+            <div><b>✌️ 比耶</b>：四层星环五彩烟花</div>
+            <div><b>👍 点赞</b>：召唤圣诞老人洒礼物</div>
+            <div><b>👎 倒赞</b>：开关八音盒音乐律动</div>
+            <div><b>🤟 我爱你</b>：一键圣诞狂欢盛典</div>
+            <div><b>🤙 666</b>：轮换四大星海主题</div>
+            <div><b>3️⃣ 三指</b>：轮换四大粒子形态</div>
+            <div><b>☝️ 单指</b>：左雨 · 右烟花 · 上极光</div>
+            <div><b>🫶 双手比心</b>：3D 粉金碎钻爱心祝福</div>
+            <div><b>🙏 双手合十</b>：放飞许愿流星炸烟花</div>
+            <div><b>🙌 双手拉合</b>：实时放大 / 缩小星树</div>
+          </div>
+        </details>
       </div>
     </div>
   </aside>
@@ -174,6 +193,12 @@
         <button class="nav-btn close-btn" id="closePhotoBtn">✕ 挂回树梢</button>
       </div>
     </div>
+  </div>
+
+  <!-- 🫶 双手比心浪漫圣诞祝福浮层 -->
+  <div class="heart-banner" id="heartWishBanner" aria-live="polite">
+    <span class="heart-banner-orn">✦ 🫶 ✦</span>
+    <p class="heart-banner-text" id="heartBannerText"></p>
   </div>
 
   <div class="toast" id="toast"></div>

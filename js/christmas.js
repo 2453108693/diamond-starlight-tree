@@ -666,6 +666,165 @@ function createSkyComets(scene, starTex, emitBurstFn) {
 }
 
 // ============================================================
+// 7. 🫶 双手比心专属：900 颗粉金碎钻立体心跳爱心特效
+// ============================================================
+function createDiamondHeart(scene, emitBurstFn) {
+  const COUNT = 900;
+  const basePos = new Float32Array(COUNT * 3);
+  const scatterDir = new Float32Array(COUNT * 3);
+  const col = new Float32Array(COUNT * 3);
+  const sizes = new Float32Array(COUNT);
+  const phases = new Float32Array(COUNT);
+
+  const palette = ['#ff7eb8', '#ffa8d2', '#ffe09e', '#ffffff', '#ff5c9d', '#ffd4ec'];
+  const tmpC = new THREE.Color();
+
+  for (let i = 0; i < COUNT; i++) {
+    const t = Math.random() * Math.PI * 2;
+    const isRim = i < COUNT * 0.65;
+    const fill = isRim ? (0.88 + Math.random() * 0.16) : Math.sqrt(Math.random()) * 0.88;
+    const hx = 16 * Math.pow(Math.sin(t), 3) * 0.24 * fill;
+    const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 0.24 * fill;
+    // 饱满立体微凸厚度：边缘收薄、中心略鼓
+    const zThick = (1.0 - fill * 0.55) * 1.15;
+    const hz = (Math.random() - 0.5) * zThick;
+
+    basePos[i * 3] = hx;
+    basePos[i * 3 + 1] = hy;
+    basePos[i * 3 + 2] = hz;
+
+    const len = Math.max(0.2, Math.hypot(hx, hy, hz));
+    scatterDir[i * 3] = (hx / len) * (2.5 + Math.random() * 4.5);
+    scatterDir[i * 3 + 1] = (hy / len) * (2.2 + Math.random() * 4.0) + 1.8;
+    scatterDir[i * 3 + 2] = (hz / len) * (2.5 + Math.random() * 3.5);
+
+    tmpC.set(palette[i % palette.length]);
+    col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
+    sizes[i] = isRim ? (4.4 + Math.random() * 4.8) : (2.6 + Math.random() * 3.2);
+    phases[i] = Math.random() * Math.PI * 2;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
+  geo.setAttribute('aScatter', new THREE.BufferAttribute(scatterDir, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: `
+      attribute vec3 aScatter;
+      attribute float aSize;
+      attribute float aPhase;
+      uniform float uTime;
+      uniform float uPixelRatio;
+      uniform float uOpacity;
+      uniform float uDissolve;
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vFlash;
+      void main() {
+        vColor = color;
+        vec3 p = position + aScatter * uDissolve;
+        p.x += sin(uTime * 1.6 + aPhase) * (0.06 + uDissolve * 0.45);
+        p.y += cos(uTime * 1.4 + aPhase) * (0.06 + uDissolve * 0.35);
+        float tw = 0.55 + 0.45 * sin(uTime * 4.5 + aPhase);
+        vFlash = pow(max(0.0, sin(uTime * 5.2 + aPhase * 1.7)), 8.0);
+        vAlpha = uOpacity * clamp(0.6 + 0.4 * tw + vFlash * 0.35, 0.0, 1.0);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float sz = aSize * (0.85 + 0.42 * tw + vFlash * 0.45) * uPixelRatio;
+        gl_PointSize = uOpacity > 0.01 ? clamp(sz * (26.0 / max(1.0, -mv.z)), 1.6, 16.0) : 0.0;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vAlpha;
+      varying float vFlash;
+      void main() {
+        if (vAlpha < 0.01) discard;
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float core = exp(-d * d * 36.0);
+        float cH = exp(-abs(uv.y) * 42.0) * exp(-abs(uv.x) * 6.2);
+        float cV = exp(-abs(uv.x) * 42.0) * exp(-abs(uv.y) * 6.2);
+        float shape = clamp(core + (cH + cV) * (0.5 + 0.65 * vFlash), 0.0, 1.0);
+        vec3 col = mix(vColor, vec3(1.0), clamp(core * 0.45 + vFlash * 0.35, 0.0, 0.85)) * (1.15 + 0.35 * vFlash);
+        gl_FragColor = vec4(col, shape * vAlpha);
+      }
+    `,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: dpr },
+      uOpacity: { value: 0 },
+      uDissolve: { value: 0 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexColors: true,
+  });
+
+  const group = new THREE.Group();
+  group.position.set(0, 4.2, 5.2);
+  group.visible = false;
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  group.add(pts);
+  scene.add(group);
+
+  let active = false;
+  let age = 0;
+  const DURATION = 6.2;
+
+  function trigger() {
+    active = true;
+    age = 0;
+    group.visible = true;
+    group.scale.setScalar(0.08);
+    mat.uniforms.uDissolve.value = 0;
+    if (emitBurstFn) emitBurstFn(0, 4.2, 5.2, 70, 1.9, 0.45);
+  }
+
+  function update(dt, elapsed) {
+    if (!active) return;
+    age += dt;
+    if (age >= DURATION) {
+      active = false;
+      group.visible = false;
+      mat.uniforms.uOpacity.value = 0;
+      return;
+    }
+    mat.uniforms.uTime.value = elapsed;
+    const enter = Math.min(1, age / 0.75);
+    const easeEnter = 1 - Math.pow(1 - enter, 3);
+    const fadeStart = DURATION - 1.6;
+    const exit = age > fadeStart ? (age - fadeStart) / 1.6 : 0;
+
+    // 真实双拍心跳节奏（咚-咚，停顿）
+    const beatPhase = (age * 1.65) % 1.0;
+    const heartbeat = Math.exp(-Math.pow((beatPhase - 0.16) * 14, 2)) * 0.12
+      + Math.exp(-Math.pow((beatPhase - 0.34) * 14, 2)) * 0.08;
+
+    group.scale.setScalar(easeEnter * (1.0 + heartbeat));
+    group.rotation.y = Math.sin(age * 0.9) * 0.32;
+    group.position.y = 4.2 + Math.sin(age * 1.4) * 0.25 + exit * 1.2;
+
+    mat.uniforms.uOpacity.value = easeEnter * (1 - exit * exit);
+    mat.uniforms.uDissolve.value = exit * exit * 1.15;
+
+    if (emitBurstFn && exit < 0.6 && Math.random() < 0.25) {
+      const a = Math.random() * Math.PI * 2;
+      emitBurstFn(Math.cos(a) * 2.4, 4.2 + Math.sin(a) * 1.8, 5.2, 3, 0.85, 0.4);
+    }
+  }
+
+  return { trigger, update };
+}
+
+// ============================================================
 // 统一入口：创建全部高定圣诞装饰与极光特效
 // ============================================================
 export function createChristmasDecor(root, scene, starTex, emitSkyBurstFn) {
@@ -676,6 +835,7 @@ export function createChristmasDecor(root, scene, starTex, emitSkyBurstFn) {
   const baseGifts = createBaseGifts(root);
   const crystalSnow = createCrystalSnowflakes(scene, snowflakeTex);
   const comets = createSkyComets(scene, starTex, emitSkyBurstFn);
+  const diamondHeart = createDiamondHeart(scene, emitSkyBurstFn);
 
   let partyEnergy = 0;
 
@@ -688,6 +848,11 @@ export function createChristmasDecor(root, scene, starTex, emitSkyBurstFn) {
     pulseAurora(amount = 0.85) {
       aurora.pulse(amount);
     },
+    triggerHeart() {
+      diamondHeart.trigger();
+      aurora.pulse(1.25);
+      comets.launchComet();
+    },
     update(dt, elapsed, grow, isTree, beat) {
       partyEnergy = Math.max(0, partyEnergy - dt * 0.25);
       aurora.update(dt, elapsed, beat);
@@ -697,6 +862,7 @@ export function createChristmasDecor(root, scene, starTex, emitSkyBurstFn) {
       baseGifts.update(dt, elapsed, grow, isTree, beat);
       crystalSnow.update(dt, elapsed);
       comets.update(dt);
+      diamondHeart.update(dt, elapsed);
     },
     setTheme(key, th) {
       aurora.setThemeKey(key);

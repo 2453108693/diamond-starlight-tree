@@ -1,6 +1,7 @@
-// 星钻圣诞树 · 高精度 3D 关节角手势识别引擎
-// 特性：3D worldLandmarks 关节弯曲角判别（无惧歪手/竖屏透视变形）+ 3 帧多数投票防抖 + EMA 平滑旋树
-//       + 手机端 WASM CPU 离屏降采样 + 后台静默隐藏 + 预加载单次缓存
+// 星钻圣诞树 · 双手 42 关节 + 13 种互斥手势高精度 3D 识别引擎
+// 单手（10 种）：✊握拳 / 🖐张手旋树 / 👌OK照片 / ✌️比耶烟花 / 👍点赞圣诞老人 / 👎倒赞音乐
+//                / 🤟我爱你圣诞狂欢 / 🤙666切主题 / 3️⃣三指切形态 / ☝️单指左雨右花上极光
+// 双手（3 种）：🫶双手比心(3D粉金碎钻爱心) / 🙏双手合十(放飞许愿流星) / 🙌双手拉开合拢(无级缩放)
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
@@ -24,9 +25,11 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   let modelProgress = 0;
   let progressListener = null;
 
-  // 滑动窗口投票 + 平滑追踪状态
+  // 单手 & 双手滑动窗口投票与平滑状态
   let poseWindow = [];
+  let twoHandWindow = [];
   let lastTriggeredPose = 'NONE';
+  let lastTwoHandPose = 'NONE';
   let lastActionAt = 0;
   let lastSwipeAt = 0;
   let lastDetectMs = 0;
@@ -35,6 +38,8 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   let fingerHistory = [];
   let smoothPalmX = 0;
   let hasSmoothPalm = false;
+  let smoothSpan = 0;
+  let hasSmoothSpan = false;
 
   function resolveAsset(relPath) {
     return new URL(relPath, document.baseURI).href;
@@ -121,11 +126,11 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   async function ensureLandmarker() {
     if (handLandmarker) return handLandmarker;
     const [vision, modelBytes] = await Promise.all([loadVision(), loadModelBytes()]);
-    gestureBtn.textContent = '✋ 初始化识别引擎…';
+    gestureBtn.textContent = '✋ 初始化双手识别引擎…';
 
     const commonOpts = {
       runningMode: 'VIDEO',
-      numHands: 1,
+      numHands: 2, // 升级双手 42 关节识别：支持双手比心、双手合十、双手缩放
       minHandDetectionConfidence: 0.48,
       minHandPresenceConfidence: 0.48,
       minTrackingConfidence: 0.48,
@@ -175,10 +180,9 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
   }
 
   // ============================================================
-  // 高精度 3D 生物力学手势分类器（基于关节夹角 + 掌长归一化距离）
+  // 单手高精度 3D 生物力学分类器（10 种完全互斥手势）
   // ============================================================
   function classifyHand(lm2d, lm3d, aspect) {
-    // 优先使用 MediaPipe 真实 3D 米制坐标（完全不受竖屏比例与前后透视影响）；无则自动退回宽高比校正 2D
     const use3D = Array.isArray(lm3d) && lm3d.length >= 21;
     const pts = use3D ? lm3d : lm2d;
     const sx = use3D ? 1 : aspect;
@@ -186,7 +190,6 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
 
     const dist = (a, b) => Math.hypot((a.x - b.x) * sx, a.y - b.y, ((a.z || 0) - (b.z || 0)) * sz);
     const cosAngle = (a, b, c) => {
-      // 向量 a->b 与 b->c 的夹角余弦：手指伸直时两向量同向 -> cos ≈ 1.0；弯曲时 -> cos < 0.3
       const v1x = (b.x - a.x) * sx, v1y = b.y - a.y, v1z = ((b.z || 0) - (a.z || 0)) * sz;
       const v2x = (c.x - b.x) * sx, v2y = c.y - b.y, v2z = ((c.z || 0) - (b.z || 0)) * sz;
       const len1 = Math.hypot(v1x, v1y, v1z);
@@ -198,14 +201,13 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     const wrist = pts[0];
     const palm = Math.max(use3D ? 0.03 : 0.04, dist(wrist, pts[9]));
 
-    // 每根手指同时考察关节平直度 cos(MCP->PIP->TIP) 与相对腕部伸展度
     const fingerState = (mcp, pip, dip, tip) => {
       const cPip = cosAngle(pts[mcp], pts[pip], pts[tip]);
       const cDip = cosAngle(pts[pip], pts[dip], pts[tip]);
       const ratio = dist(pts[tip], wrist) / Math.max(1e-5, dist(pts[pip], wrist));
-      const ext = cPip > 0.58 && cDip > 0.35 && ratio > 1.06;
+      const ext = cPip > 0.56 && cDip > 0.34 && ratio > 1.06;
       const curl = cPip < 0.30 || ratio < 1.01;
-      return { ext, curl, cPip, ratio };
+      return { ext, curl };
     };
 
     const idx = fingerState(5, 6, 7, 8);
@@ -214,32 +216,48 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     const pinky = fingerState(17, 18, 19, 20);
 
     const pinchRatio = dist(pts[4], pts[8]) / palm;
-    const thumbStraight = cosAngle(pts[1], pts[2], pts[4]) > 0.55 && dist(pts[4], pts[17]) > palm * 0.92;
-    // 在图像 2D 坐标中 y 向上减小，判断大拇指朝上翘起（点赞手势）
-    const thumbPointingUp = thumbStraight && (lm2d[4].y < lm2d[2].y - 0.055) && (lm2d[4].y < lm2d[5].y - 0.025);
+    const thumbStraight = cosAngle(pts[1], pts[2], pts[4]) > 0.52 && dist(pts[4], pts[17]) > palm * 0.90;
+    const thumbUp = thumbStraight && (lm2d[4].y < lm2d[2].y - 0.05) && (lm2d[4].y < lm2d[5].y - 0.02);
+    const thumbDown = thumbStraight && (lm2d[4].y > lm2d[2].y + 0.05) && (lm2d[4].y > lm2d[17].y + 0.01);
 
-    // 1. 四指全部收拢：区分「👍 点赞（召圣诞老人）」与「✊ 握拳（聚树/关照片）」
+    // 1. 四指全部收拢：区分 👍 点赞 / 👎 倒赞 / ✊ 握拳
     if (idx.curl && mid.curl && ring.curl && pinky.curl) {
-      if (thumbPointingUp) return { pose: 'THUMBS_UP', pinchRatio };
+      if (thumbUp) return { pose: 'THUMBS_UP', pinchRatio };
+      if (thumbDown) return { pose: 'THUMBS_DOWN', pinchRatio };
       return { pose: 'FIST', pinchRatio };
     }
 
-    // 2. 单根食指（仅食指笔直伸出，用于上下左右划动触发银河雨/烟花/极光星潮）
+    // 2. 🤟 我爱你 / 摇滚（食指 + 小指伸直，中指 + 无名指弯曲）-> 一键圣诞狂欢盛典
+    if (idx.ext && mid.curl && ring.curl && pinky.ext) {
+      return { pose: 'ILY', pinchRatio };
+    }
+
+    // 3. 🤙 666 / 打电话（拇指 + 小指伸直，食指/中指/无名指弯曲）-> 循环切换四大星海主题
+    if (thumbStraight && idx.curl && mid.curl && ring.curl && pinky.ext) {
+      return { pose: 'SHAKA', pinchRatio };
+    }
+
+    // 4. ☝️ 单根食指（仅食指伸直，用于左雨/右花/上极光）
     if (idx.ext && mid.curl && ring.curl && pinky.curl) {
       return { pose: 'POINT', pinchRatio };
     }
 
-    // 3. 标准 OK 捏合（拇指食指 3D 距离极近，且中指与无名指至少两指自然伸直，彻底与握拳隔离）
+    // 5. 👌 OK 捏合（拇指食指 3D 捏紧，中指与无名指/小指伸展，与三指/握拳彻底隔离）
     if (pinchRatio < 0.42 && mid.ext && (ring.ext || pinky.ext)) {
       return { pose: 'PINCH', pinchRatio };
     }
 
-    // 4. ✌️ 比耶（食指中指清晰伸直且分开，无名指小指卷曲）
-    if (idx.ext && mid.ext && ring.curl && pinky.curl && pinchRatio > 0.42) {
+    // 6. 3️⃣ 竖起三指（食指 + 中指 + 无名指伸直，小指弯曲，拇食指张开）-> 循环切换四大粒子形态
+    if (idx.ext && mid.ext && ring.ext && pinky.curl && pinchRatio > 0.42) {
+      return { pose: 'THREE', pinchRatio };
+    }
+
+    // 7. ✌️ 比耶（食指 + 中指伸直，无名指 + 小指弯曲）-> 四层星环烟花
+    if (idx.ext && mid.ext && ring.curl && pinky.curl && pinchRatio > 0.40) {
       return { pose: 'PEACE', pinchRatio };
     }
 
-    // 5. 🖐 五指舒展张开（四指笔直且拇食指张开）
+    // 8. 🖐 五指舒展张开 -> 散开星云 + 移掌旋树
     if (idx.ext && mid.ext && ring.ext && pinky.ext && pinchRatio > 0.44) {
       return { pose: 'OPEN', pinchRatio };
     }
@@ -247,14 +265,54 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     return { pose: 'NEUTRAL', pinchRatio };
   }
 
-  // 3 帧滑动窗口多数投票：2/3 一致即确认，抗单帧抖动且延迟仅 ~70ms
-  function votePose(rawPose) {
-    poseWindow.push(rawPose);
-    if (poseWindow.length > 3) poseWindow.shift();
-    if (poseWindow.length < 2) return 'NEUTRAL';
+  // ============================================================
+  // 双手几何组合分类器（🫶 双手比心 / 🙏 双手合十 / 🙌 双手缩放）
+  // ============================================================
+  function classifyTwoHands(lmA, lmB, handA, handB, aspect) {
+    const d2 = (p, q) => Math.hypot((p.x - q.x) * aspect, p.y - q.y);
+    const palmA = Math.max(0.04, d2(lmA[0], lmA[9]));
+    const palmB = Math.max(0.04, d2(lmB[0], lmB[9]));
+    const avgPalm = (palmA + palmB) * 0.5;
+
+    const palmDist = d2(lmA[9], lmB[9]);
+    const wristDist = d2(lmA[0], lmB[0]);
+    const idxDist = d2(lmA[8], lmB[8]);
+    const thumbDist = d2(lmA[4], lmB[4]);
+    const midDist = d2(lmA[12], lmB[12]);
+
+    // 1. 🙏 双手合十：两掌心、两手腕、两中指尖紧密贴合且指尖朝上
+    const tipsAboveWrists = ((lmA[12].y + lmB[12].y) * 0.5) < ((lmA[0].y + lmB[0].y) * 0.5 - 0.05);
+    if (palmDist < avgPalm * 0.64 && wristDist < avgPalm * 0.85 && midDist < avgPalm * 0.70 && tipsAboveWrists) {
+      return { type: 'TWO_PRAY', span: palmDist };
+    }
+
+    // 2. 🫶 双手比心：两食指尖相接在上方、两拇指尖相接在下方，且掌心/手腕比指尖更分开形成心形空腔
+    const idxAvgY = (lmA[8].y + lmB[8].y) * 0.5;
+    const thumbAvgY = (lmA[4].y + lmB[4].y) * 0.5;
+    if (
+      idxDist < avgPalm * 0.92 &&
+      thumbDist < avgPalm * 0.95 &&
+      idxAvgY < thumbAvgY - 0.025 &&
+      (palmDist > avgPalm * 0.52 || wristDist > idxDist * 1.15)
+    ) {
+      return { type: 'TWO_HEART', span: palmDist };
+    }
+
+    // 3. 🙌 双手拉开 / 合拢缩放：两手明显分开且非握拳状态
+    if (palmDist > avgPalm * 0.82 && handA.pose !== 'FIST' && handB.pose !== 'FIST') {
+      return { type: 'TWO_ZOOM', span: palmDist };
+    }
+
+    return { type: 'NONE', span: palmDist };
+  }
+
+  function voteWindow(win, rawPose) {
+    win.push(rawPose);
+    if (win.length > 3) win.shift();
+    if (win.length < 2) return 'NONE';
     let count = 0;
-    for (const p of poseWindow) if (p === rawPose) count++;
-    return count >= 2 ? rawPose : 'NEUTRAL';
+    for (const p of win) if (p === rawPose) count++;
+    return count >= 2 ? rawPose : 'NONE';
   }
 
   function scheduleNext(delayMs) {
@@ -276,7 +334,7 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
       return;
     }
 
-    let nextDelay = IS_MOBILE ? 70 : 0;
+    let nextDelay = IS_MOBILE ? 75 : 0;
 
     if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && handLandmarker) {
       const now = Math.max(lastDetectMs + 1, performance.now());
@@ -288,8 +346,10 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
         if (!wasPaused) {
           wasPaused = true;
           poseWindow = [];
+          twoHandWindow = [];
           fingerHistory = [];
           hasSmoothPalm = false;
+          hasSmoothSpan = false;
         }
         scheduleNext(260);
         return;
@@ -328,25 +388,84 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
 
       if (IS_MOBILE) {
         const inferMs = performance.now() - t0;
-        nextDelay = Math.max(68, Math.min(200, inferMs * 1.7));
+        nextDelay = Math.max(72, Math.min(220, inferMs * 1.75));
       }
 
-      if (res?.landmarks?.length) {
+      const handCount = res?.landmarks?.length || 0;
+      if (handCount > 0) {
         if (!seenHandOnce) {
           seenHandOnce = true;
-          onToast('已感应到手势 ✋（✊聚树 · 🖐散开 · 👌照片 · 👍圣诞老人 · ✌️烟花）');
+          onToast('已感应到手势 ✋（支持单手 10 种 + 双手比心/合十/缩放）');
         }
+
+        // ============ 优先处理双手手势（2 只手同时入镜） ============
+        if (handCount >= 2 && !handlers.isPhotoOpen()) {
+          const lm2dA = res.landmarks[0], lm2dB = res.landmarks[1];
+          const lm3dA = res.worldLandmarks?.[0] || null, lm3dB = res.worldLandmarks?.[1] || null;
+          const handA = classifyHand(lm2dA, lm3dA, aspect);
+          const handB = classifyHand(lm2dB, lm3dB, aspect);
+          const two = classifyTwoHands(lm2dA, lm2dB, handA, handB, aspect);
+          const votedTwo = voteWindow(twoHandWindow, two.type);
+
+          if (votedTwo === 'TWO_HEART') {
+            hasSmoothSpan = false;
+            poseWindow = [];
+            if (now - lastActionAt > (lastTwoHandPose === 'TWO_HEART' ? 2200 : 500)) {
+              lastActionAt = now;
+              lastTwoHandPose = 'TWO_HEART';
+              handlers.onDiamondHeart?.();
+            }
+            scheduleNext(nextDelay);
+            return;
+          }
+
+          if (votedTwo === 'TWO_PRAY') {
+            hasSmoothSpan = false;
+            poseWindow = [];
+            if (now - lastActionAt > (lastTwoHandPose === 'TWO_PRAY' ? 2200 : 500)) {
+              lastActionAt = now;
+              lastTwoHandPose = 'TWO_PRAY';
+              handlers.onWishPray?.();
+            }
+            scheduleNext(nextDelay);
+            return;
+          }
+
+          if (votedTwo === 'TWO_ZOOM') {
+            poseWindow = [];
+            lastTwoHandPose = 'TWO_ZOOM';
+            if (!hasSmoothSpan) {
+              smoothSpan = two.span;
+              hasSmoothSpan = true;
+            } else {
+              const prev = smoothSpan;
+              smoothSpan += (two.span - smoothSpan) * 0.36;
+              const delta = smoothSpan - prev;
+              if (Math.abs(delta) > 0.0035) {
+                handlers.onTwoHandZoom?.(delta);
+              }
+            }
+            scheduleNext(nextDelay);
+            return;
+          }
+        }
+
+        // 未命中双手组合时，重置双手缩放基准并走单手高精度识别
+        hasSmoothSpan = false;
+        twoHandWindow = [];
+        lastTwoHandPose = 'NONE';
+
         const lm2d = res.landmarks[0];
         const lm3d = res.worldLandmarks?.[0] || null;
         const { pose: rawPose, pinchRatio } = classifyHand(lm2d, lm3d, aspect);
-        const pose = votePose(rawPose);
+        const pose = voteWindow(poseWindow, rawPose);
 
-        // 捏合滞回解锁（<0.42 触发，>0.52 解锁，防手抖连切）
+        // 捏合滞回解锁（<0.42 触发，>0.52 解锁）
         if (rawPose !== 'PINCH' && pinchRatio > 0.52) {
           pinchArmed = true;
         }
 
-        // 单指手势：速度 + 位移双判据（左划银河雨 / 右划烟花 / 上划极光星潮）
+        // 单指滑动：左划银河雨 / 右划烟花 / 上划极光星潮
         if (rawPose === 'POINT') {
           const screenX = 1.0 - lm2d[8].x;
           const screenY = lm2d[8].y;
@@ -384,8 +503,8 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
           fingerHistory = [];
         }
 
-        // EMA 平滑掌心转向：张手或悬停时丝滑旋转星树不抖动
-        if ((pose === 'OPEN' || pose === 'NEUTRAL') && !handlers.isPhotoOpen()) {
+        // EMA 平滑掌心转向
+        if ((pose === 'OPEN' || pose === 'NEUTRAL' || pose === 'NONE') && rawPose !== 'FIST' && !handlers.isPhotoOpen()) {
           const rawPalmX = (1.0 - lm2d[9].x) - 0.5;
           smoothPalmX = hasSmoothPalm ? (smoothPalmX + (rawPalmX - smoothPalmX) * 0.38) : rawPalmX;
           hasSmoothPalm = true;
@@ -397,8 +516,9 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
         }
 
         const isSwitch = pose !== lastTriggeredPose;
-        const poseCooldown = (pose === 'PEACE' || pose === 'THUMBS_UP')
-          ? 1100
+        const slowPoses = new Set(['PEACE', 'THUMBS_UP', 'THUMBS_DOWN', 'ILY', 'SHAKA', 'THREE']);
+        const poseCooldown = slowPoses.has(pose)
+          ? (isSwitch ? 650 : 1400)
           : (isSwitch ? 260 : 1200);
 
         if (pose === 'PINCH' && pinchArmed && now - lastActionAt > 360) {
@@ -406,7 +526,7 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
           lastActionAt = now;
           lastTriggeredPose = 'PINCH';
           handlers.onPinchPhoto();
-        } else if (pose !== 'NEUTRAL' && pose !== 'POINT' && now - lastActionAt > poseCooldown) {
+        } else if (pose !== 'NONE' && pose !== 'NEUTRAL' && pose !== 'POINT' && now - lastActionAt > poseCooldown) {
           if (pose === 'FIST') {
             lastActionAt = now;
             lastTriggeredPose = 'FIST';
@@ -424,13 +544,32 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
             lastActionAt = now;
             lastTriggeredPose = 'THUMBS_UP';
             handlers.onSanta?.();
+          } else if (pose === 'THUMBS_DOWN') {
+            lastActionAt = now;
+            lastTriggeredPose = 'THUMBS_DOWN';
+            handlers.onToggleMusic?.();
+          } else if (pose === 'ILY') {
+            lastActionAt = now;
+            lastTriggeredPose = 'ILY';
+            handlers.onCelebrate?.();
+          } else if (pose === 'SHAKA') {
+            lastActionAt = now;
+            lastTriggeredPose = 'SHAKA';
+            handlers.onCycleTheme?.();
+          } else if (pose === 'THREE') {
+            lastActionAt = now;
+            lastTriggeredPose = 'THREE';
+            handlers.onCycleShape?.();
           }
         }
       } else {
         poseWindow = [];
+        twoHandWindow = [];
         lastTriggeredPose = 'NONE';
+        lastTwoHandPose = 'NONE';
         fingerHistory = [];
         hasSmoothPalm = false;
+        hasSmoothSpan = false;
         pinchArmed = true;
       }
     }
@@ -481,7 +620,7 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     let stream = null;
     progressListener = (pct) => {
       if (loading && !handLandmarker) {
-        gestureBtn.textContent = pct < 100 ? `✋ 加载模型 ${pct}%…` : '✋ 初始化识别引擎…';
+        gestureBtn.textContent = pct < 100 ? `✋ 加载模型 ${pct}%…` : '✋ 初始化双手识别引擎…';
       }
     };
 
@@ -508,13 +647,16 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
       seenHandOnce = false;
       lastDetectMs = 0;
       poseWindow = [];
+      twoHandWindow = [];
       lastTriggeredPose = 'NONE';
+      lastTwoHandPose = 'NONE';
       hasSmoothPalm = false;
+      hasSmoothSpan = false;
       pinchArmed = true;
       fingerHistory = [];
       gestureBtn.textContent = '✋ 手势控制：开';
       gestureBtn.classList.add('active');
-      onToast('手势已在后台开启 ✋（✊聚树 · 🖐散开 · 👌照片 · 👍圣诞老人 · ✌️烟花）');
+      onToast('双手全能手势已在后台开启 ✋（共支持 13 种单/双手动作）');
 
       readyCheckTimer = setTimeout(() => {
         if (!running) return;

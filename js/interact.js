@@ -102,8 +102,33 @@ container.addEventListener('wheel', (e) => {
   app.ctrl.targetZoom = Math.max(15, Math.min(40, app.ctrl.targetZoom + e.deltaY * 0.016));
 }, { passive: false });
 
-// 2. 四大主题、四大形态、重播点亮与钻石银河雨
+// 2. 四大主题、四大形态、重播点亮、钻石银河雨、极光星潮与星钻爱心
+const THEME_ORDER = [
+  ['silver', '星海银钻'],
+  ['champagne', '香槟金钻'],
+  ['rose', '玫瑰粉钻'],
+  ['emerald', '祖母绿夜'],
+];
+const SHAPE_ORDER = [
+  ['tree', '星钻圣诞树'],
+  ['ring', '璀璨星环'],
+  ['galaxy', '银河漩涡'],
+  ['nebula', '散落星云'],
+];
+let curThemeIdx = 0;
+let curShapeIdx = 0;
+
+function selectTheme(themeKey, label) {
+  const idx = THEME_ORDER.findIndex(([k]) => k === themeKey);
+  if (idx >= 0) curThemeIdx = idx;
+  document.querySelectorAll('#themeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.theme === themeKey));
+  app.setTheme(themeKey);
+  if (label) showToast(`已切换星海主题：${label}`);
+}
+
 function selectShape(shapeKey, label) {
+  const idx = SHAPE_ORDER.findIndex(([k]) => k === shapeKey);
+  if (idx >= 0) curShapeIdx = idx;
   document.querySelectorAll('#shapeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === shapeKey));
   document.querySelectorAll('[data-shape-quick]').forEach((b) => b.classList.toggle('active', b.dataset.shapeQuick === shapeKey));
   app.setShape(shapeKey);
@@ -113,10 +138,7 @@ function selectShape(shapeKey, label) {
 $('themeGroup').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-theme]');
   if (!btn) return;
-  document.querySelectorAll('#themeGroup .pill').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  app.setTheme(btn.dataset.theme);
-  showToast(`已切换星海主题：${btn.textContent}`);
+  selectTheme(btn.dataset.theme, btn.textContent);
 });
 $('shapeGroup').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-shape]');
@@ -148,11 +170,35 @@ function triggerCelebrate() {
   app.triggerCelebration();
   showToast('圣诞狂欢盛典：极光 · 雪橇 · 银河雨 · 四层烟花齐绽放 🎄✨');
 }
+const HEART_BLESSINGS = [
+  '星河滚烫，愿你岁岁平安，圣诞快乐',
+  '把满树星钻与温柔，都送给此刻的你',
+  '冬夜漫长，有你的每一刻都在发光',
+  '愿这棵星钻圣诞树，守住你的每个心愿',
+  '雪落成诗，星光满怀，Merry Christmas',
+];
+let heartBlessIdx = 0;
+let heartBannerTimer = null;
+
+function triggerHeartShow(fromGesture = false) {
+  app.triggerDiamondHeart();
+  const banner = $('heartWishBanner');
+  const txtEl = $('heartBannerText');
+  if (banner && txtEl) {
+    txtEl.textContent = HEART_BLESSINGS[heartBlessIdx++ % HEART_BLESSINGS.length];
+    banner.classList.add('show');
+    clearTimeout(heartBannerTimer);
+    heartBannerTimer = setTimeout(() => banner.classList.remove('show'), 5200);
+  }
+  showToast(fromGesture ? '🫶 双手比心：为你点亮粉金碎钻爱心 ✨' : '粉金碎钻爱心已绽放 🫶✨');
+}
+
 $('rainBtn').addEventListener('click', triggerRain);
 $('quickRainBtn').addEventListener('click', triggerRain);
 $('auroraBtn').addEventListener('click', triggerAurora);
 $('celebrateBtn').addEventListener('click', triggerCelebrate);
 $('quickCelebrateBtn').addEventListener('click', triggerCelebrate);
+$('heartBtn').addEventListener('click', () => triggerHeartShow(false));
 $('santaBtn').addEventListener('click', () => {
   app.triggerSanta();
   showToast('圣诞老人驾着星光雪橇飞来洒礼物啦 🎅');
@@ -562,6 +608,28 @@ createGestureController({
     onSanta: () => {
       app.triggerSanta();
       showToast('👍 点赞召唤：圣诞老人驾星光雪橇洒礼物来啦 🎅');
+    },
+    onToggleMusic: () => {
+      $('musicBtn').click();
+    },
+    onCelebrate: triggerCelebrate,
+    onCycleTheme: () => {
+      curThemeIdx = (curThemeIdx + 1) % THEME_ORDER.length;
+      const [key, name] = THEME_ORDER[curThemeIdx];
+      selectTheme(key, `🤙 666 切换 · ${name}`);
+    },
+    onCycleShape: () => {
+      curShapeIdx = (curShapeIdx + 1) % SHAPE_ORDER.length;
+      const [key, name] = SHAPE_ORDER[curShapeIdx];
+      selectShape(key, `3️⃣ 三指切换 · ${name}`);
+    },
+    onDiamondHeart: () => triggerHeartShow(true),
+    onWishPray: () => {
+      app.launchWishStar();
+      showToast('🙏 双手合十许愿：碎钻流星正冲向树顶绽放烟花 ★');
+    },
+    onTwoHandZoom: (deltaSpan) => {
+      app.ctrl.targetZoom = Math.max(15, Math.min(40, app.ctrl.targetZoom - deltaSpan * 46));
     },
   },
 });

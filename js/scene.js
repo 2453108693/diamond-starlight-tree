@@ -474,6 +474,7 @@ export function createStarlightScene(container, onPhotoClick) {
     triggerDiamondRain: () => { effects.triggerDiamondRain(8.0); decor.pulseAurora(0.7); },
     triggerAuroraRise: () => { effects.triggerAuroraRise(7.5); decor.pulseAurora(1.1); triggerSeaPulse(); },
     triggerCelebration,
+    triggerDiamondHeart: () => { decor.triggerHeart(); triggerSeaPulse(); },
     triggerSanta: () => { santa.launchSanta(); decor.pulseAurora(0.8); },
     spawnFirework: () => { effects.spawnFirework(); decor.pulseAurora(0.65); triggerSeaPulse(); },
     launchWishStar: () => { effects.launchWishStar(activeTheme); decor.pulseAurora(0.9); },
