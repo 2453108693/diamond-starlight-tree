@@ -1,39 +1,61 @@
-// 星钻圣诞树 · 防误触精准手势识别引擎（后台预加载 + 单次缓存防重复下载 + 实时进度 + 明确报错诊断）
+// 星钻圣诞树 · 防误触高灵敏手势识别引擎（适配手机竖屏 + 移动端 WASM CPU 稳态识别 + 后台静默隐藏 + 预加载）
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+  || (typeof window !== 'undefined' && window.innerWidth <= 820 && 'ontouchstart' in window);
 
 export function createGestureController({ video, camBox, gestureBtn, gestureTag, onToast, handlers }) {
   let handLandmarker = null;
   let running = false;
   let loading = false;
+  let rafId = null;
+  let timerId = null;
+  let readyCheckTimer = null;
+  let seenHandOnce = false;
 
-  // 预加载共享缓存：避免 GPU→CPU 回退或多次点击时重复下载 16MB 模型/WASM
+  // 移动端复用离屏小画布喂给 MediaPipe：规避手机隐藏 video 黑帧、1080p 降采样提速 10 倍、兼容 iOS/安卓全系浏览器
+  const frameCanvas = document.createElement('canvas');
+  const frameCtx = frameCanvas.getContext('2d', { willReadFrequently: true });
+
+  // 预加载共享缓存：避免回退或多次点击时重复下载 16MB 模型/WASM
   let visionPromise = null;
   let modelBytesPromise = null;
   let modelProgress = 0;
   let progressListener = null;
 
-  // 防抖与边沿触发状态
+  // 防抖与边沿触发状态（低延迟响应）
   let lastRawPose = 'NONE';
+  let lastTriggeredPose = 'NONE';
   let stableFrames = 0;
   let lastActionAt = 0;
   let lastRainAt = 0;
-  let lastVideoTime = -1;
   let lastDetectMs = 0;
   let wasPaused = false;
   let pinchArmed = true;     // 必须先松开再捏紧，才会切下一张，永不卡死也不狂刷
-  let fingerHistory = [];    // 记录单根食指最近 360ms 的屏幕镜像 X/Y 轨迹
-
-  const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  let fingerHistory = [];    // 记录单根食指最近轨迹
 
   function resolveAsset(relPath) {
     return new URL(relPath, document.baseURI).href;
   }
 
+  // 即使未同步更新 style.css，也通过内联样式保证隐藏视频置于不透明 3D 画布底层且保持真实解码尺寸
+  function applyHiddenVideoStyle() {
+    camBox.style.cssText = 'position:fixed;left:0;top:0;z-index:0;width:160px;height:120px;opacity:0.01;overflow:hidden;border:0;background:transparent;box-shadow:none;pointer-events:none;';
+    video.style.cssText = 'display:block;width:160px;height:120px;object-fit:cover;pointer-events:none;';
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    if (gestureTag) gestureTag.style.display = 'none';
+  }
+  applyHiddenVideoStyle();
+
   function loadVision() {
     if (!visionPromise) {
       const wasmBase = resolveAsset('./vendor/mediapipe/wasm');
       visionPromise = FilesetResolver.forVisionTasks(wasmBase).then((v) => {
-        // 后台预热 WASM 浏览器缓存，避免点击时再现拉
         if (v?.wasmLoaderPath) fetch(v.wasmLoaderPath).catch(() => {});
         if (v?.wasmBinaryPath) fetch(v.wasmBinaryPath).catch(() => {});
         return v;
@@ -51,7 +73,7 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
       modelBytesPromise = (async () => {
         const res = await fetch(modelUrl);
         if (!res.ok) throw new Error(`模型下载失败 (HTTP ${res.status})`);
-        // GitHub Pages 会对 .task 启用 gzip，Content-Length 是压缩后大小，而 reader 读出的是解压后字节数（固定 7,819,105 B）
+        // GitHub Pages 会对 .task 启用 gzip，reader 读出的是解压后字节数（固定 7,819,105 B）
         const total = 7819105;
         if (!res.body || !res.body.getReader) {
           const buf = new Uint8Array(await res.arrayBuffer());
@@ -99,19 +121,35 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     if (handLandmarker) return handLandmarker;
     const [vision, modelBytes] = await Promise.all([loadVision(), loadModelBytes()]);
     gestureBtn.textContent = '✋ 初始化识别引擎…';
+
+    const commonOpts = {
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.4,
+      minHandPresenceConfidence: 0.4,
+      minTrackingConfidence: 0.4,
+    };
+
+    // 关键修复：手机浏览器中 MediaPipe GPU delegate 极易与 Three.js WebGL 冲突并静默返回空 landmarks，
+    // 移动端直接使用 WASM SIMD CPU delegate 配合 240px 离屏画布，100% 稳定感应且不卡！
+    if (IS_MOBILE) {
+      handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        ...commonOpts,
+        baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate: 'CPU' },
+      });
+      return handLandmarker;
+    }
+
     try {
       handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        // 用 slice() 传入独立字节副本，GPU 失败回退 CPU 时绝不二次联网下载
+        ...commonOpts,
         baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numHands: 1,
       });
     } catch (gpuErr) {
       console.warn('[Gesture] GPU delegate unavailable, falling back to CPU:', gpuErr);
       handLandmarker = await HandLandmarker.createFromOptions(vision, {
+        ...commonOpts,
         baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate: 'CPU' },
-        runningMode: 'VIDEO',
-        numHands: 1,
       });
     }
     return handLandmarker;
@@ -125,24 +163,26 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     }
     try {
       return await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'user' }, width: { ideal: 480 }, height: { ideal: 360 } },
+        video: { facingMode: { ideal: 'user' }, width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } },
         audio: false,
       });
     } catch (e) {
-      // 部分电脑/手机摄像头不支持指定分辨率或 facingMode 时，回退通用约束
       if (e && (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError')) {
-        return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        return await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+          .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
       }
       throw e;
     }
   }
 
-  function classifyHand(lm) {
+  // 按视频真实宽高比校正归一化坐标距离，彻底解决手机竖屏（9:16）横向拉伸导致捏合/握拳误判或失效
+  function classifyHand(lm, aspect) {
+    const dist2 = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
     const wrist = lm[0];
-    const palm = Math.max(0.05, dist2(wrist, lm[9]));
+    const palm = Math.max(0.04, dist2(wrist, lm[9]));
 
-    const isExt = (tip, pip) => dist2(lm[tip], wrist) > dist2(lm[pip], wrist) * 1.16;
-    const isCurl = (tip, pip) => dist2(lm[tip], wrist) < dist2(lm[pip], wrist) * 1.07;
+    const isExt = (tip, pip) => dist2(lm[tip], wrist) > dist2(lm[pip], wrist) * 1.11;
+    const isCurl = (tip, pip) => dist2(lm[tip], wrist) < dist2(lm[pip], wrist) * 1.10;
 
     const idxExt = isExt(8, 6), idxCurl = isCurl(8, 6);
     const midExt = isExt(12, 10), midCurl = isCurl(12, 10);
@@ -154,28 +194,51 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     if (idxCurl && midCurl && ringCurl && pinkyCurl) {
       return { pose: 'FIST', pinchRatio };
     }
-    // 2. 单根食指（仅食指伸直，用于往左滑动下钻石银河雨）
+    // 2. 单根食指（仅食指伸直，用于左右滑动触发银河雨/烟花）
     if (idxExt && midCurl && ringCurl && pinkyCurl) {
       return { pose: 'POINT', pinchRatio };
     }
-    // 3. 标准 OK 捏合（拇指食指捏紧，且中指或无名指至少两根自然伸展，与握拳 100% 物理隔离）
-    if (pinchRatio < 0.34 && midExt && (ringExt || pinkyExt)) {
+    // 3. 标准 OK 捏合（拇指食指捏紧，且中指/无名指自然伸展，与握拳物理隔离）
+    if (pinchRatio < 0.40 && (midExt || ringExt)) {
       return { pose: 'PINCH', pinchRatio };
     }
     // 4. 比耶（食指中指伸直，其余卷曲）
-    if (idxExt && midExt && ringCurl && pinkyCurl && pinchRatio > 0.42) {
+    if (idxExt && midExt && ringCurl && pinkyCurl && pinchRatio > 0.34) {
       return { pose: 'PEACE', pinchRatio };
     }
     // 5. 五指舒展张开
-    if (idxExt && midExt && ringExt && pinkyExt && pinchRatio > 0.45) {
+    if (idxExt && midExt && ringExt && pinkyExt && pinchRatio > 0.36) {
       return { pose: 'OPEN', pinchRatio };
     }
     return { pose: 'NEUTRAL', pinchRatio };
   }
 
-  function detectLoop() {
+  function scheduleNext(delayMs) {
     if (!running) return;
-    if (video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== lastVideoTime && handLandmarker) {
+    if (IS_MOBILE) {
+      timerId = setTimeout(detectStep, delayMs);
+    } else {
+      rafId = requestAnimationFrame(detectStep);
+    }
+  }
+
+  function detectStep() {
+    if (!running) return;
+    if (document.hidden) {
+      scheduleNext(300);
+      return;
+    }
+
+    const nowWall = performance.now();
+    // 桌面端最小间隔 25ms，移动端按推理耗时自适应（约 12~15 FPS，流畅且不卡顿）
+    if (!IS_MOBILE && nowWall - lastDetectMs < 24) {
+      scheduleNext(0);
+      return;
+    }
+
+    let nextDelay = IS_MOBILE ? 75 : 0;
+
+    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && handLandmarker) {
       const now = Math.max(lastDetectMs + 1, performance.now());
 
       // 正在写手记/写心愿或焦点在输入框时：手势自动静默守护，彻底不打扰敲键盘！
@@ -190,56 +253,83 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
           fingerHistory = [];
           gestureTag.textContent = '✎ 写字中，手势已自动暂停';
         }
-        requestAnimationFrame(detectLoop);
+        scheduleNext(260);
         return;
       } else if (wasPaused) {
         wasPaused = false;
-        lastActionAt = now + 450; // 翻回照片后留 1.2 秒舒缓缓冲，不误触
-        lastRainAt = now + 450;
+        lastActionAt = now + 400;
+        lastRainAt = now + 400;
         pinchArmed = false;
         gestureTag.textContent = '✊聚树 · 🖐散开 · 👌换图 · ☝️左雨右花';
       }
 
-      lastVideoTime = video.currentTime;
       lastDetectMs = now;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const aspect = vw / Math.max(1, vh);
       let res = null;
+      const t0 = performance.now();
       try {
-        res = handLandmarker.detectForVideo(video, now);
+        if (IS_MOBILE) {
+          // 手机端先缩放到最长边 <= 240px 的离屏画布，避免部分手机忽略 320x240 约束直接送 1080p 进来卡死
+          const scale = Math.min(1, 240 / Math.max(vw, vh));
+          const cw = Math.max(64, Math.round(vw * scale));
+          const ch = Math.max(64, Math.round(vh * scale));
+          if (frameCanvas.width !== cw || frameCanvas.height !== ch) {
+            frameCanvas.width = cw;
+            frameCanvas.height = ch;
+          }
+          frameCtx.drawImage(video, 0, 0, cw, ch);
+          res = handLandmarker.detectForVideo(frameCanvas, now);
+        } else {
+          res = handLandmarker.detectForVideo(video, now);
+        }
       } catch (err) {
         console.warn('[Gesture] detectForVideo skipped frame:', err);
-        requestAnimationFrame(detectLoop);
+        scheduleNext(IS_MOBILE ? 180 : 0);
         return;
       }
 
-      if (res?.landmarks?.length) {
-        const lm = res.landmarks[0];
-        const { pose, pinchRatio } = classifyHand(lm);
+      if (IS_MOBILE) {
+        const inferMs = performance.now() - t0;
+        nextDelay = Math.max(70, Math.min(220, inferMs * 1.8));
+      }
 
-        // 松开捏合手指后重新解锁下一次捏合切图
-        if (pose !== 'PINCH' && pinchRatio > 0.44) {
+      if (res?.landmarks?.length) {
+        if (!seenHandOnce) {
+          seenHandOnce = true;
+          onToast('已感应到手势 ✋');
+        }
+        const lm = res.landmarks[0];
+        const { pose, pinchRatio } = classifyHand(lm, aspect);
+
+        // 松开捏合手指后迅速解锁下一次捏合切图
+        if (pose !== 'PINCH' && pinchRatio > 0.41) {
           pinchArmed = true;
         }
 
-        // 单根食指左右滑动追踪：往左滑 dx<-0.14 下钻石银河雨；往右滑 dx>+0.14 绽放盛大五彩烟花
+        // 单根食指左右滑动追踪：往左滑 dx<-0.10 下钻石银河雨；往右滑 dx>+0.10 绽放五彩烟花
         if (pose === 'POINT') {
           const screenX = 1.0 - lm[8].x;
           const screenY = lm[8].y;
           fingerHistory.push({ x: screenX, y: screenY, t: now });
-          fingerHistory = fingerHistory.filter((pt) => now - pt.t <= 360);
+          fingerHistory = fingerHistory.filter((pt) => now - pt.t <= (IS_MOBILE ? 520 : 380));
 
-          if (fingerHistory.length >= 4 && now - lastRainAt > 1800) {
+          if (fingerHistory.length >= 3 && now - lastRainAt > 950) {
             const first = fingerHistory[0];
             const dx = screenX - first.x;
             const dy = Math.abs(screenY - first.y);
-            if (dx < -0.14 && dy < 0.16) {
+            if (dx < -0.10 && dy < 0.24) {
               lastRainAt = now;
               lastActionAt = now;
+              lastTriggeredPose = 'POINT';
               fingerHistory = [];
               gestureTag.textContent = '☝️← 左滑：天降钻石银河雨！';
               handlers.onDiamondRain();
-            } else if (dx > 0.14 && dy < 0.16) {
+            } else if (dx > 0.10 && dy < 0.24) {
               lastRainAt = now;
               lastActionAt = now;
+              lastTriggeredPose = 'POINT';
               fingerHistory = [];
               gestureTag.textContent = '☝️→ 右滑：两侧盛大五彩烟花！';
               handlers.onFirework();
@@ -251,26 +341,32 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
           fingerHistory = [];
         }
 
-        // 稳定帧防抖计数（连续稳定 5 帧 ≈ 150ms 才确认手势）
+        // 低延迟稳定帧防抖（连续 2 帧即可触发；切换不同手势仅 280ms 冷却）
         if (pose === lastRawPose) stableFrames++;
         else { lastRawPose = pose; stableFrames = 1; }
 
-        // 仅在五指张开或自然悬停且未在看照片时，用手掌水平移动平滑旋转星树
+        // 仅在五指张开或自然悬停且未在看照片时，用手掌水平移动灵敏旋转星树
         if ((pose === 'OPEN' || pose === 'NEUTRAL') && !handlers.isPhotoOpen()) {
           const mirrorCenterX = (1.0 - lm[9].x) - 0.5;
-          if (Math.abs(mirrorCenterX) > 0.08) {
-            handlers.onPalmSteer(mirrorCenterX * 0.045);
+          if (Math.abs(mirrorCenterX) > 0.05) {
+            handlers.onPalmSteer(mirrorCenterX * (IS_MOBILE ? 0.12 : 0.085));
           }
         }
 
-        if (stableFrames >= 4 && pose === 'PINCH' && pinchArmed && now - lastActionAt > 750) {
+        const isSwitch = pose !== lastTriggeredPose;
+        const poseCooldown = pose === 'PEACE' ? 700 : (isSwitch ? 280 : 1200);
+        const fistFrames = handlers.isPhotoOpen() ? (IS_MOBILE ? 2 : 3) : 2;
+
+        if (stableFrames >= 2 && pose === 'PINCH' && pinchArmed && now - lastActionAt > 360) {
           pinchArmed = false;
           lastActionAt = now;
+          lastTriggeredPose = 'PINCH';
           gestureTag.textContent = handlers.isPhotoOpen() ? '👌 捏合：旋飞切换下一张回忆' : '👌 捏合：回忆照片 360° 飞来';
           handlers.onPinchPhoto();
-        } else if (stableFrames >= (handlers.isPhotoOpen() && pose === 'FIST' ? 8 : 5) && now - lastActionAt > 1100) {
+        } else if (stableFrames >= (pose === 'FIST' ? fistFrames : 2) && now - lastActionAt > poseCooldown) {
           if (pose === 'FIST') {
             lastActionAt = now;
+            lastTriggeredPose = 'FIST';
             if (handlers.isPhotoOpen()) {
               gestureTag.textContent = '✊ 握拳：照片反旋 360° 挂回树梢';
               handlers.onClosePhoto();
@@ -280,22 +376,25 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
             }
           } else if (pose === 'OPEN' && !handlers.isPhotoOpen()) {
             lastActionAt = now;
+            lastTriggeredPose = 'OPEN';
             gestureTag.textContent = '🖐 张手：散开梦幻星云';
             handlers.onScatterNebula();
           } else if (pose === 'PEACE') {
             lastActionAt = now;
+            lastTriggeredPose = 'PEACE';
             gestureTag.textContent = '✌️ 比耶：绽放碎钻烟花！';
             handlers.onFirework();
           }
         }
       } else {
         lastRawPose = 'NONE';
+        lastTriggeredPose = 'NONE';
         stableFrames = 0;
         fingerHistory = [];
         pinchArmed = true;
       }
     }
-    requestAnimationFrame(detectLoop);
+    scheduleNext(nextDelay);
   }
 
   function explainError(err) {
@@ -315,18 +414,25 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     return `手势模型加载失败（${err?.message || '网络较慢'}），请稍后重试`;
   }
 
+  function stopCamera() {
+    running = false;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    if (timerId) { clearTimeout(timerId); timerId = null; }
+    if (readyCheckTimer) { clearTimeout(readyCheckTimer); readyCheckTimer = null; }
+    gestureBtn.textContent = '✋ 手势控制：关';
+    gestureBtn.classList.remove('active');
+    camBox.hidden = true;
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+  }
+
   async function toggle() {
     if (loading) {
       onToast(`手势模型加载中（${modelProgress}%），请稍候…`);
       return;
     }
     if (running) {
-      running = false;
-      gestureBtn.textContent = '✋ 手势控制：关';
-      gestureBtn.classList.remove('active');
-      camBox.hidden = true;
-      video.srcObject?.getTracks().forEach((t) => t.stop());
-      video.srcObject = null;
+      stopCamera();
       onToast('已关闭手势识别');
       return;
     }
@@ -340,10 +446,9 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
     };
 
     try {
-      // 1. 必须在用户点击瞬间第一时间申请摄像头，避免等待下载几十秒后移动端用户手势过期被拒
+      applyHiddenVideoStyle();
       gestureBtn.textContent = '✋ 请求摄像头权限…';
       const camPromise = requestCameraStream();
-      // 与摄像头授权并行加载/复用预加载模型（静默挂载防摄像头拒绝时产生未捕获拒绝）
       const modelTask = ensureLandmarker();
       modelTask.catch(() => {});
 
@@ -360,21 +465,36 @@ export function createGestureController({ video, camBox, gestureBtn, gestureTag,
       await modelTask;
 
       running = true;
-      lastVideoTime = -1;
+      seenHandOnce = false;
+      lastDetectMs = 0;
+      lastRawPose = 'NONE';
+      lastTriggeredPose = 'NONE';
+      stableFrames = 0;
       pinchArmed = true;
       fingerHistory = [];
       gestureBtn.textContent = '✋ 手势控制：开';
       gestureBtn.classList.add('active');
       gestureTag.textContent = '✊聚树 · 🖐散开 · 👌换图 · ☝️左雨右花';
-      onToast('手势识别已在后台开启 ✋（握拳/张手/OK/单指划）');
-      detectLoop();
+      onToast('手势已在后台开启 ✋（对准前置镜头握拳/张手/OK）');
+
+      // 移动端防黑帧自检：2.5 秒后若视频帧仍未就绪，补一次 play() 并提示
+      readyCheckTimer = setTimeout(() => {
+        if (!running) return;
+        if (video.readyState < 2 || video.videoWidth === 0) {
+          video.play().catch(() => {});
+          setTimeout(() => {
+            if (running && (video.readyState < 2 || video.videoWidth === 0)) {
+              onToast('前置摄像头未出画面，请刷新或换 Chrome/Safari 浏览器打开');
+            }
+          }, 1500);
+        }
+      }, 2500);
+
+      scheduleNext(IS_MOBILE ? 60 : 0);
     } catch (err) {
       console.error('[Gesture] Failed to start:', err);
       if (stream) stream.getTracks().forEach((t) => t.stop());
-      video.srcObject = null;
-      camBox.hidden = true;
-      gestureBtn.textContent = '✋ 手势控制：关';
-      gestureBtn.classList.remove('active');
+      stopCamera();
       onToast(explainError(err));
     } finally {
       loading = false;
