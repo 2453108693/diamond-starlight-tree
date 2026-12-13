@@ -1,6 +1,7 @@
 // 星钻圣诞树 · 交互控制、照片 360° 旋飞出入、钻石银河雨、音乐律动与精准手势对接
 import { createStarlightScene } from './scene.js';
 import { createGestureController } from './gestures.js';
+import { createBlackGoldFinale } from './blackGoldFinale.js';
 import { loadPhotoNotes, savePhotoNote, loadWishes, saveWish } from './config.js';
 import { loadAllPhotos, saveUploadedFiles, clearUploadedPhotos } from './photoStore.js';
 
@@ -193,6 +194,69 @@ function triggerHeartShow(fromGesture = false) {
   showToast(fromGesture ? '💖 双手比心：为你点亮粉金碎钻爱心 ✨' : '粉金碎钻爱心已绽放 💖✨');
 }
 
+const FINALE_UNLOCK_KEY = 'xinzuan_blackgold_unlocked_v1';
+let finaleUnlocked = false;
+try { finaleUnlocked = localStorage.getItem(FINALE_UNLOCK_KEY) === '1'; } catch {}
+let shapeBeforeCountdown = null;
+
+const countdownHud = $('countdownHud');
+const finaleBtn = $('finaleBtn');
+
+function updateCountdownHud(step) {
+  if (!countdownHud) return;
+  if (!step) {
+    countdownHud.hidden = true;
+    countdownHud.querySelectorAll('.cd-step').forEach((el) => el.classList.remove('done'));
+    return;
+  }
+  countdownHud.hidden = false;
+  countdownHud.querySelectorAll('.cd-step').forEach((el) => {
+    const num = Number(el.dataset.cd);
+    el.classList.toggle('done', num >= step);
+  });
+}
+
+function syncFinaleButton() {
+  if (!finaleBtn) return;
+  finaleBtn.classList.toggle('unlocked', finaleUnlocked);
+  finaleBtn.classList.toggle('locked', !finaleUnlocked);
+  finaleBtn.textContent = finaleUnlocked
+    ? '👑 黑金终章：鎏金星河（已解锁）'
+    : '🔒 鎏金终章：3→2→1手势解锁';
+}
+syncFinaleButton();
+
+const blackGoldFinale = createBlackGoldFinale({
+  overlay: $('blackGoldOverlay'),
+  onToast: showToast,
+  onBeforeOpen: () => {
+    if (photoOpen) closePolaroid();
+    if (wishModal) wishModal.hidden = true;
+    setDockOpen(false);
+    stopAllAudio();
+    app.setPaused(true);
+  },
+  onAfterClose: () => {
+    app.setPaused(false);
+    if (shapeBeforeCountdown && shapeBeforeCountdown !== app.activeShape) {
+      selectShape(shapeBeforeCountdown);
+    }
+    shapeBeforeCountdown = null;
+    showToast('已返回星钻圣诞树 ✦');
+  },
+});
+
+finaleBtn?.addEventListener('click', () => {
+  if (!finaleUnlocked) {
+    finaleBtn.classList.remove('shake');
+    void finaleBtn.offsetWidth;
+    finaleBtn.classList.add('shake');
+    showToast('🔒 需开启「✋ 手势控制」并依次比出 3️⃣ → ✌️ → ☝️ 才能解锁 ✨');
+    return;
+  }
+  blackGoldFinale.open();
+});
+
 $('rainBtn').addEventListener('click', triggerRain);
 $('quickRainBtn').addEventListener('click', triggerRain);
 $('auroraBtn').addEventListener('click', triggerAurora);
@@ -373,6 +437,10 @@ noteInput.addEventListener('input', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (blackGoldFinale.isOpen()) {
+    if (e.key === 'Escape') blackGoldFinale.close();
+    return;
+  }
   const k = e.key.toLowerCase();
   if (k === 'h') toggleUi();
   if (k === 'r') triggerReplay();
@@ -557,7 +625,7 @@ $('musicFileInput').addEventListener('change', async (e) => {
 const freqData = new Uint8Array(128);
 (function tickBeat() {
   requestAnimationFrame(tickBeat);
-  if (document.hidden) return;
+  if (document.hidden || blackGoldFinale.isOpen()) return;
   if (audioMode === 'off' && app.ctrl.beat < 0.001) return;
   let tBass = 0, tMid = 0, tTreble = 0;
   if ((audioMode === 'file' || audioMode === 'mic' || audioMode === 'tab') && analyser) {
@@ -593,7 +661,31 @@ createGestureController({
   onToast: showToast,
   handlers: {
     isPhotoOpen: () => photoOpen,
+    isFinaleOpen: () => blackGoldFinale.isOpen(),
     isTypingPaused: () => polaroidCard.classList.contains('flipped') || !wishModal.hidden,
+    onCloseFinale: () => blackGoldFinale.close(),
+    onCountdownStep: (step) => {
+      if (step === 3) {
+        shapeBeforeCountdown = app.activeShape;
+        updateCountdownHud(3);
+      } else if (step === 2) {
+        updateCountdownHud(2);
+      } else if (step === 1) {
+        updateCountdownHud(1);
+        setTimeout(() => updateCountdownHud(0), 600);
+      } else {
+        shapeBeforeCountdown = null;
+        updateCountdownHud(0);
+      }
+    },
+    onUnlockFinale: () => {
+      const firstTime = !finaleUnlocked;
+      finaleUnlocked = true;
+      try { localStorage.setItem(FINALE_UNLOCK_KEY, '1'); } catch {}
+      syncFinaleButton();
+      showToast(firstTime ? '👑 3→2→1 暗号达成！已永久解锁「鎏金星河 · 圣夜织梦」✨' : '✨ 3→2→1 倒计时启动：进入「鎏金星河 · 圣夜织梦」');
+      blackGoldFinale.open();
+    },
     onPalmSteer: (delta) => { app.ctrl.targetRotY += delta; },
     onPinchPhoto: nextSequentialPhoto,
     onClosePhoto: closePolaroid,

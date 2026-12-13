@@ -372,13 +372,18 @@ export function createStarlightScene(container, onPhotoClick) {
 
   const invRootQuat = new THREE.Quaternion();
   const clock = new THREE.Clock();
+  let paused = false;
+  function setPaused(nextPaused) {
+    paused = !!nextPaused;
+    if (!paused) clock.getDelta();
+  }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) clock.getDelta();
+    if (!document.hidden && !paused) clock.getDelta();
   });
 
   function animate() {
     requestAnimationFrame(animate);
-    if (document.hidden) return;
+    if (document.hidden || paused) return;
     const dt = Math.min(clock.getDelta(), 0.05);
     const elapsed = clock.elapsedTime;
     introTime += dt;
@@ -499,7 +504,8 @@ export function createStarlightScene(container, onPhotoClick) {
   }
 
   return {
-    setTheme, setShape, setPhotosVisible, setPhotoHiddenIndex, getPhotoScreenOffset, replayIntro, rebuildPhotos,
+    setTheme, setShape, setPhotosVisible, setPhotoHiddenIndex, getPhotoScreenOffset, replayIntro, rebuildPhotos, setPaused,
+    get activeShape() { return activeShape; },
     triggerDiamondRain: () => { effects.triggerDiamondRain(8.0); decor.pulseAurora(0.7); },
     triggerAuroraRise: () => { effects.triggerAuroraRise(7.5); decor.pulseAurora(1.1); triggerSeaPulse(); },
     triggerCelebration,

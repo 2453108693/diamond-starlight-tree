@@ -368,12 +368,222 @@ html, body {
 .close-btn { border-color: rgba(255, 160, 160, 0.35); }
 
 .toast {
-  position: fixed; left: 50%; bottom: 72px; transform: translate(-50%, 12px); z-index: 40;
+  position: fixed; left: 50%; bottom: 72px; transform: translate(-50%, 12px); z-index: 60;
   padding: 7px 16px; border-radius: 999px; border: 1px solid var(--glass-border);
   background: rgba(8, 16, 34, 0.88); color: var(--accent); font-size: 12px;
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 3→2→1 特殊手势解锁进度指示 & 终章按钮 */
+.finale-lock-btn.locked {
+  border-style: dashed;
+  border-color: rgba(255, 214, 120, 0.36);
+  color: rgba(255, 234, 178, 0.86);
+  background: rgba(255, 200, 86, 0.06);
+}
+.finale-lock-btn.locked:hover {
+  border-color: rgba(255, 218, 130, 0.72);
+  background: rgba(255, 200, 86, 0.14);
+}
+.finale-lock-btn.unlocked {
+  border-color: rgba(255, 218, 126, 0.65);
+  color: #fff3cf;
+  background: linear-gradient(135deg, rgba(255, 202, 92, 0.24), rgba(255, 232, 168, 0.12));
+  box-shadow: 0 0 14px rgba(255, 198, 82, 0.22);
+}
+.finale-lock-btn.shake {
+  animation: finaleShake 0.42s ease;
+}
+@keyframes finaleShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
+
+.countdown-hud {
+  position: fixed;
+  left: 50%;
+  top: 96px;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 120, 0.42);
+  background: rgba(8, 10, 18, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 198, 82, 0.18);
+  pointer-events: none;
+}
+.countdown-hud[hidden] { display: none !important; }
+.cd-label {
+  font-size: 11.5px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 224, 146, 0.9);
+  margin-right: 2px;
+}
+.cd-step {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 214, 120, 0.35);
+  color: rgba(255, 232, 175, 0.45);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+.cd-step.done {
+  border-color: #ffe294;
+  background: linear-gradient(135deg, #ffd269, #fff2c4);
+  color: #161006;
+  box-shadow: 0 0 12px rgba(255, 208, 102, 0.72);
+  transform: scale(1.08);
+}
+.cd-arrow {
+  color: rgba(255, 214, 120, 0.48);
+  font-size: 12px;
+}
+
+/* 鎏金星河 · 圣夜织梦 — Black-Gold Crystal Master 全屏终章浮层 */
+.bgf-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #010205;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+.bgf-overlay[hidden] { display: none !important; }
+.bgf-overlay.open { opacity: 1; }
+.bgf-stage {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  flex: none;
+  transform-origin: center center;
+  overflow: hidden;
+}
+.bgf-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.bgf-overlay-text {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: "Georgia", "Songti SC", "STSong", "Noto Serif SC", "Microsoft YaHei", serif;
+}
+.bgf-title-block {
+  position: absolute;
+  left: 96px;
+  top: 230px;
+  color: #fff8e6;
+}
+.bgf-eyebrow {
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.46em;
+  text-transform: uppercase;
+  color: rgba(255, 224, 140, 0.92);
+  margin-bottom: 22px;
+  opacity: 0;
+}
+.bgf-headline {
+  font-size: 84px;
+  font-weight: 400;
+  line-height: 1.12;
+  letter-spacing: 0.11em;
+  background: linear-gradient(112deg, #e8be66 0%, #fff2cc 24%, #ffffff 42%, #ffcf64 58%, #fff6dd 82%, #e8be66 100%);
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 28px rgba(255, 198, 82, 0.34));
+  opacity: 0;
+}
+.bgf-rule {
+  width: 184px;
+  height: 2px;
+  margin: 28px 0 24px;
+  background: linear-gradient(90deg, rgba(255, 216, 118, 0.85) 0%, #ffffff 28%, rgba(255, 232, 165, 0.82) 55%, transparent 100%);
+  background-size: 220% 100%;
+  background-position: 0% 50%;
+  transform-origin: left center;
+  opacity: 0;
+}
+.bgf-sub {
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 27px;
+  font-weight: 300;
+  letter-spacing: 0.36em;
+  color: rgba(248, 244, 232, 0.90);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.95);
+  opacity: 0;
+}
+.bgf-tag-bottom {
+  position: absolute;
+  left: 96px;
+  bottom: 72px;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  letter-spacing: 0.36em;
+  color: rgba(226, 206, 165, 0.56);
+  opacity: 0;
+}
+.bgf-hud {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 52;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.bgf-ctrl-btn {
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 120, 0.45);
+  background: rgba(8, 10, 18, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffe8a8;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  transition: all 0.25s ease;
+}
+.bgf-ctrl-btn:hover {
+  background: rgba(255, 214, 120, 0.18);
+  border-color: #ffe08a;
+  transform: translateY(-1px);
+}
+.bgf-close-btn {
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f4efe6;
+}
+.bgf-close-btn:hover {
+  border-color: rgba(255, 214, 120, 0.7);
+  color: #ffe8a8;
+}
 
 /* 侧边栏 13 种手势折叠速查卡 */
 .gesture-cheat {
@@ -470,6 +680,8 @@ html, body {
   .sub-title { bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .dock { top: auto; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; width: auto; transform: none; max-height: 44vh; overflow-y: auto; }
   .dock.ui-hidden { transform: translateY(20px); }
+  .bgf-hud { right: 14px; left: 14px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); justify-content: center; }
+  .bgf-ctrl-btn { padding: 8px 14px; font-size: 12.5px; }
 }
 
 /* 移动端省电优化：移除覆盖在实时 3D WebGL 上的高开销高斯模糊，改用半透星夜玻璃 */
@@ -477,7 +689,9 @@ html, body {
 .is-mobile .bottom-bar,
 .is-mobile .dock,
 .is-mobile .modal-mask,
-.is-mobile .nav-btn {
+.is-mobile .nav-btn,
+.is-mobile .countdown-hud,
+.is-mobile .bgf-ctrl-btn {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

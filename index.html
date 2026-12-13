@@ -34,7 +34,7 @@
         <textPath href="#merryArcPath" startOffset="50%">Merry Christmas</textPath>
       </text>
     </svg>
-    <p class="sub-title" id="statusHint">轻点星空放星花 · 轻拖旋转星海 · 👍召唤圣诞老人 · ☝️左雨右花上极光</p>
+    <p class="sub-title" id="statusHint">轻点星空放星花 · 轻拖旋转星海 · 👍召唤圣诞老人 · ☝️左雨右花上极光 · 3→2→1手势解锁终章</p>
   </header>
 
   <!-- 右侧可收起极简拉手（默认收起侧边栏，把纯净星空还给画面） -->
@@ -81,6 +81,7 @@
       <div class="dock-label">仪式与彩蛋</div>
       <div class="action-col">
         <button class="action-btn" id="celebrateBtn">🎄 圣诞狂欢盛典（🤟我爱你）</button>
+        <button class="action-btn finale-lock-btn locked" id="finaleBtn">🔒 鎏金终章：3→2→1手势解锁</button>
         <button class="action-btn" id="heartBtn">💖 绽放星钻爱心（双手比心）</button>
         <button class="action-btn" id="replayDockBtn">↺ 重播星星点亮</button>
         <button class="action-btn" id="rainBtn">☄ 钻石银河雨（☝️左滑）</button>
@@ -104,9 +105,10 @@
         </label>
         <button class="action-btn" id="gestureBtn">✋ 手势控制：关</button>
         <details class="gesture-cheat">
-          <summary>📖 全部 13 种单/双手手势速查</summary>
+          <summary>📖 全部 14 种单/双手手势速查</summary>
           <div class="gesture-cheat-body">
-            <div><b>✊ 握拳</b>：聚拢成树 / 挂回照片</div>
+            <div><b>3️⃣→✌️→☝️ 倒计时</b>：解锁「鎏金星河」黑金终章</div>
+            <div><b>✊ 握拳</b>：聚拢成树 / 挂回照片 / 退出终章</div>
             <div><b>🖐 张手</b>：散开星云 · 移掌旋树</div>
             <div><b>👌 OK 捏合</b>：召唤 / 切换回忆照片</div>
             <div><b>✌️ 比耶</b>：四层星环五彩烟花</div>
@@ -236,6 +238,37 @@
       <span class="heart-banner-star">✦</span>
     </span>
     <p class="heart-banner-text" id="heartBannerText"></p>
+  </div>
+
+  <!-- 3→2→1 特殊手势解锁进度指示 -->
+  <div class="countdown-hud" id="countdownHud" hidden aria-live="polite">
+    <span class="cd-label">✦ 终章暗号</span>
+    <span class="cd-step" data-cd="3">3</span>
+    <span class="cd-arrow">›</span>
+    <span class="cd-step" data-cd="2">2</span>
+    <span class="cd-arrow">›</span>
+    <span class="cd-step" data-cd="1">1</span>
+  </div>
+
+  <!-- 隐藏黑金终章：鎏金星河 · 圣夜织梦（需 3→2→1 特殊手势解锁） -->
+  <div class="bgf-overlay" id="blackGoldOverlay" hidden>
+    <div class="bgf-stage" id="bgfStage">
+      <div class="bgf-overlay-text">
+        <div class="bgf-title-block">
+          <div class="bgf-eyebrow" id="bgfEyebrow">WINTER SYMPHONY · 2026</div>
+          <div class="bgf-headline" id="bgfLine1">鎏金星河</div>
+          <div class="bgf-headline" id="bgfLine2">圣夜织梦</div>
+          <div class="bgf-rule" id="bgfRule"></div>
+          <div class="bgf-sub" id="bgfSub">MERRY CHRISTMAS</div>
+        </div>
+        <div class="bgf-tag-bottom" id="bgfTag">CRYSTAL GOLD · 3D PARTICLE EDITION</div>
+      </div>
+    </div>
+    <div class="bgf-hud">
+      <button class="bgf-ctrl-btn" id="bgfPlayBtn">🔊 点击开启音乐并重播</button>
+      <button class="bgf-ctrl-btn bgf-close-btn" id="bgfCloseBtn" title="返回星钻圣诞树 (Esc / ✊握拳)">✕ 返回星钻圣诞树</button>
+    </div>
+    <audio id="bgfBgm" preload="none"></audio>
   </div>
 
   <div class="toast" id="toast"></div>
