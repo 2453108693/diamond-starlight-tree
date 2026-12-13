@@ -480,10 +480,8 @@ html, body {
 .bgf-overlay.open { opacity: 1; }
 .bgf-stage {
   position: relative;
-  width: 1920px;
-  height: 1080px;
-  flex: none;
-  transform-origin: center center;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
 }
 .bgf-canvas {
@@ -501,22 +499,22 @@ html, body {
 }
 .bgf-title-block {
   position: absolute;
-  left: 96px;
-  top: 230px;
+  left: clamp(28px, 5vw, 96px);
+  top: clamp(64px, 21vh, 230px);
   color: #fff8e6;
 }
 .bgf-eyebrow {
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  font-size: 16px;
+  font-size: clamp(11px, 0.85vw, 16px);
   font-weight: 500;
-  letter-spacing: 0.46em;
+  letter-spacing: clamp(0.24em, 0.42em, 0.46em);
   text-transform: uppercase;
   color: rgba(255, 224, 140, 0.92);
-  margin-bottom: 22px;
+  margin-bottom: clamp(10px, 2vh, 22px);
   opacity: 0;
 }
 .bgf-headline {
-  font-size: 84px;
+  font-size: clamp(34px, 4.38vw, 84px);
   font-weight: 400;
   line-height: 1.12;
   letter-spacing: 0.11em;
@@ -529,9 +527,9 @@ html, body {
   opacity: 0;
 }
 .bgf-rule {
-  width: 184px;
+  width: clamp(92px, 9.6vw, 184px);
   height: 2px;
-  margin: 28px 0 24px;
+  margin: clamp(12px, 2.5vh, 28px) 0 clamp(10px, 2.2vh, 24px);
   background: linear-gradient(90deg, rgba(255, 216, 118, 0.85) 0%, #ffffff 28%, rgba(255, 232, 165, 0.82) 55%, transparent 100%);
   background-size: 220% 100%;
   background-position: 0% 50%;
@@ -540,7 +538,7 @@ html, body {
 }
 .bgf-sub {
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  font-size: 27px;
+  font-size: clamp(14px, 1.42vw, 27px);
   font-weight: 300;
   letter-spacing: 0.36em;
   color: rgba(248, 244, 232, 0.90);
@@ -549,13 +547,41 @@ html, body {
 }
 .bgf-tag-bottom {
   position: absolute;
-  left: 96px;
-  bottom: 72px;
+  left: clamp(28px, 5vw, 96px);
+  bottom: clamp(24px, 6.5vh, 72px);
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
-  font-size: 14px;
+  font-size: clamp(10px, 0.75vw, 14px);
   letter-spacing: 0.36em;
   color: rgba(226, 206, 165, 0.56);
   opacity: 0;
+}
+@media (max-aspect-ratio: 1/1) {
+  .bgf-title-block {
+    left: clamp(20px, 6vw, 48px);
+    top: calc(28px + env(safe-area-inset-top, 0px));
+  }
+  .bgf-eyebrow {
+    font-size: clamp(10px, 2.6vw, 13px);
+    letter-spacing: 0.3em;
+    margin-bottom: 10px;
+  }
+  .bgf-headline {
+    font-size: clamp(32px, 9.2vw, 52px);
+  }
+  .bgf-rule {
+    width: clamp(88px, 26vw, 140px);
+    margin: 12px 0 10px;
+  }
+  .bgf-sub {
+    font-size: clamp(13px, 3.4vw, 18px);
+    letter-spacing: 0.28em;
+  }
+  .bgf-tag-bottom {
+    left: clamp(20px, 6vw, 48px);
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    font-size: 10.5px;
+    letter-spacing: 0.22em;
+  }
 }
 .bgf-hud {
   position: fixed;

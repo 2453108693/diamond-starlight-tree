@@ -85,7 +85,7 @@ function treeProfileR(u) {
   return Math.pow(Math.max(0.0, 1.0 - u * 0.96), 1.58) * MAX_R + 0.12;
 }
 
-function getCamera(t) {
+function getCamera(t, aspect = 16 / 9) {
   let angle, radius, camY, lookX = 0, lookY = 0, bank = 0, fov = 45;
   const lookZ = 0;
 
@@ -140,6 +140,18 @@ function getCamera(t) {
     fov = 44;
   }
 
+  // 自适应当前屏幕纵横比：16:9 保持原版构图，窄屏/竖屏自动拉远并居中防止左右裁切
+  const narrow = clamp((1.48 - aspect) / (1.48 - 0.46), 0.0, 1.0);
+  const radiusScale = lerp(1.0, 1.88, Math.pow(narrow, 0.84));
+  const lookXScale = clamp((aspect - 1.15) / (16 / 9 - 1.15), 0.0, 1.0);
+  const portraitFactor = clamp((1.05 - aspect) / 0.55, 0.0, 1.0);
+  const lateBlend = smoothstep(8.0, 13.5, t);
+
+  radius *= radiusScale;
+  lookX *= lookXScale;
+  lookY += portraitFactor * lateBlend * 1.15;
+  camY += portraitFactor * lateBlend * 0.42;
+
   let shakeX = 0, shakeY = 0;
   if (t >= 1.0 && t < 1.55) {
     const d = t - 1.0;
@@ -161,7 +173,8 @@ function getCamera(t) {
   ];
   const center = [lookX, lookY, lookZ];
   const up = [Math.sin(bank), Math.cos(bank), 0];
-  return { eye, center, up, fov, lookX };
+  const pointBoost = Math.pow(radiusScale, 0.72);
+  return { eye, center, up, fov, lookX, pointBoost };
 }
 
 function buildParticleBuffers(densityScale) {
@@ -738,6 +751,8 @@ const BG_FS = `#version 300 es
   uniform vec2 uCenterUV;
   uniform float uEnergy;
   uniform float uFlash;
+  uniform float uAspect;
+  uniform float uPortrait;
 
   float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
   vec2 hash2(vec2 p){
@@ -784,12 +799,12 @@ const BG_FS = `#version 300 es
 
   void main(){
     vec2 p = uv - uCenterUV;
-    p.x *= 1.7778;
+    p.x *= uAspect;
     float r = length(p);
     vec3 col = vec3(0.00014, 0.00022, 0.00055);
 
     vec2 mwP = uv - vec2(0.50, 0.54);
-    mwP.x *= 1.7778;
+    mwP.x *= uAspect;
     float cA = 0.8910, sA = -0.4540;
     vec2 rP = vec2(cA * mwP.x - sA * mwP.y, sA * mwP.x + cA * mwP.y);
 
@@ -831,7 +846,9 @@ const BG_FS = `#version 300 es
     float skyMask = smoothstep(0.16, 0.34, uv.y);
     float edgeVoid = 1.0 - smoothstep(0.55, 1.05, length((uv - vec2(0.54, 0.52)) * vec2(1.15, 1.0)));
     float mwVis = (0.36 + 0.64 * uEnergy) * skyMask * (0.25 + 0.75 * edgeVoid);
-    float titleGuard = 1.0 - 0.85 * (1.0 - smoothstep(0.14, 0.42, uv.x)) * smoothstep(0.38, 0.62, uv.y);
+    float leftTitleGuard = 1.0 - 0.85 * (1.0 - smoothstep(0.14, 0.42, uv.x)) * smoothstep(0.38, 0.62, uv.y);
+    float topTitleGuard = 1.0 - 0.82 * smoothstep(0.58, 0.88, uv.y);
+    float titleGuard = mix(leftTitleGuard, topTitleGuard, uPortrait);
     float mwFactor = mwVis * titleGuard;
 
     col += deepRoyalBlue * wideEnv * (0.18 + 1.05 * blueCloud) * mwFactor;
@@ -843,7 +860,7 @@ const BG_FS = `#version 300 es
     col += champGoldCore * goldEnv * pow(goldCarved, 1.75) * 1.25 * mwFactor;
 
     float mwStarDensity = clamp((bandEnv * blueCarved + goldEnv * goldCarved) * 1.2 * mwFactor, 0.0, 0.8);
-    vec2 starUV = vec2(uv.x * 1.7778, uv.y) + vec2(uTime * 0.0012, 0.0);
+    vec2 starUV = vec2(uv.x * uAspect, uv.y) + vec2(uTime * 0.0012, 0.0);
     vec3 stars = starLayer(starUV, 21.0, 0.011, 1.7, mwStarDensity) * 0.72;
     col += stars * skyMask * (0.45 + 0.55 * uEnergy);
 
@@ -865,7 +882,7 @@ const PART_VS = `#version 300 es
   layout(location=2) in vec4 aMeta;
   uniform mat4 uVP;
   uniform float uTime;
-  uniform float uHeight;
+  uniform float uPointScale;
   uniform float uBeatPulse;
   uniform float uReflect;
   out vec3 vCol;
@@ -1307,7 +1324,7 @@ const PART_VS = `#version 300 es
                 : (kind > 2.5 && kind < 3.5) ? 3.8
                 : (kind > 3.5 && kind < 4.5) ? 1.4
                 : 2.05;
-    gl_PointSize = clamp(sz * (uHeight * 0.52) / dist, minPt, maxPt);
+    gl_PointSize = clamp(sz * uPointScale / dist, minPt, maxPt);
   }
 `;
 
@@ -1473,12 +1490,24 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
   let startMs = 0;
   let useAudio = false;
   let renderedFinalFrame = false;
+  let lastRenderTime = 0;
   let particleDataCache = null;
 
-  function fitStage() {
-    if (!stage) return;
-    const sc = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-    stage.style.transform = `scale(${sc})`;
+  function computeViewportSizes() {
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const aspect = vw / vh;
+    const dpr = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+    const maxDim = IS_MOBILE ? 1280 : 1920;
+    const rawW = vw * dpr;
+    const rawH = vh * dpr;
+    const scale = Math.max(rawW, rawH) > maxDim ? (maxDim / Math.max(rawW, rawH)) : 1.0;
+    const W = Math.max(2, Math.round(rawW * scale));
+    const H = Math.max(2, Math.round(rawH * scale));
+    const ss = IS_MOBILE ? 1.0 : 1.5;
+    const SW = Math.max(2, Math.round(W * ss));
+    const SH = Math.max(2, Math.round(H * ss));
+    return { W, H, SW, SH, aspect };
   }
 
   function resetTypography() {
@@ -1533,11 +1562,13 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
   function initWebGL() {
     const canvas = document.createElement('canvas');
     canvas.className = 'bgf-canvas';
-    canvas.addEventListener('webglcontextlost', (e) => {
+    const onContextLost = (e) => {
       e.preventDefault();
+      if (!active) return;
       onToast?.('渲染上下文重置，正在返回星钻圣诞树');
       close();
-    });
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
     stage.insertBefore(canvas, stage.firstChild);
 
     const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, alpha: false });
@@ -1546,10 +1577,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       return null;
     }
 
-    const W = IS_MOBILE ? 1280 : 1920;
-    const H = IS_MOBILE ? 720 : 1080;
-    const SW = IS_MOBILE ? 1280 : 2880;
-    const SH = IS_MOBILE ? 720 : 1620;
+    let { W, H, SW, SH, aspect } = computeViewportSizes();
     canvas.width = W;
     canvas.height = H;
 
@@ -1594,7 +1622,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     function createFBO(w, h) {
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, texInternal, w, h, 0, gl.RGBA, texType, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, texInternal, Math.max(1, w), Math.max(1, h), 0, gl.RGBA, texType, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1604,7 +1632,14 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
       textures.push(tex);
       fbos.push(fb);
-      return { fb, tex, w, h };
+      return { fb, tex, w: Math.max(1, w), h: Math.max(1, h) };
+    }
+
+    function resizeFBO(fbo, w, h) {
+      fbo.w = Math.max(1, w);
+      fbo.h = Math.max(1, h);
+      gl.bindTexture(gl.TEXTURE_2D, fbo.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, texInternal, fbo.w, fbo.h, 0, gl.RGBA, texType, null);
     }
 
     const sceneFBO = createFBO(SW, SH);
@@ -1625,8 +1660,8 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    const bg = makeProg(BG_VS, BG_FS, ['uTime', 'uCenterUV', 'uEnergy', 'uFlash']);
-    const part = makeProg(PART_VS, PART_FS, ['uVP', 'uTime', 'uHeight', 'uBeatPulse', 'uReflect']);
+    const bg = makeProg(BG_VS, BG_FS, ['uTime', 'uCenterUV', 'uEnergy', 'uFlash', 'uAspect', 'uPortrait']);
+    const part = makeProg(PART_VS, PART_FS, ['uVP', 'uTime', 'uPointScale', 'uBeatPulse', 'uReflect']);
     const blur = makeProg(BLUR_VS, BLUR_FS, ['uTex', 'uDir', 'uThresh']);
     const comp = makeProg(COMP_VS, COMP_FS, ['uScene', 'uBloom1', 'uBloom2', 'uFlare', 'uInvScene', 'uTime']);
 
@@ -1695,9 +1730,30 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       return cur;
     }
 
+    function resize() {
+      const next = computeViewportSizes();
+      W = next.W;
+      H = next.H;
+      SW = next.SW;
+      SH = next.SH;
+      aspect = next.aspect;
+      canvas.width = W;
+      canvas.height = H;
+      resizeFBO(sceneFBO, SW, SH);
+      resizeFBO(bloomA, W >> 1, H >> 1);
+      resizeFBO(bloomB, W >> 1, H >> 1);
+      resizeFBO(bloomC, W >> 2, H >> 2);
+      resizeFBO(bloomD, W >> 2, H >> 2);
+      resizeFBO(flareA, W >> 2, H >> 2);
+      resizeFBO(flareB, W >> 2, H >> 2);
+    }
+
     function render(t) {
-      const cam = getCamera(t);
-      const vp = mulMat(perspective(cam.fov * Math.PI / 180, W / H, 0.1, 140), lookAt(cam.eye, cam.center, cam.up));
+      lastRenderTime = t;
+      const cam = getCamera(t, aspect);
+      const vp = mulMat(perspective(cam.fov * Math.PI / 180, aspect, 0.1, 140), lookAt(cam.eye, cam.center, cam.up));
+      const pointScale = (SH * 0.5) / Math.tan((cam.fov * Math.PI / 180) * 0.5) * 0.42 * cam.pointBoost;
+      const portraitAmt = clamp((1.05 - aspect) / 0.55, 0.0, 1.0);
 
       const beatFrac = (t / 0.512) % 1.0;
       const beatRaw = Math.exp(-beatFrac * 5.2);
@@ -1717,9 +1773,11 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       gl.useProgram(bg.prog);
       gl.bindVertexArray(quadVAO);
       gl.uniform1f(bg.u.uTime, t);
-      gl.uniform2f(bg.u.uCenterUV, 0.5 - cam.lookX * 0.080, 0.46);
+      gl.uniform2f(bg.u.uCenterUV, 0.5 - cam.lookX * 0.080, 0.46 - portraitAmt * 0.08);
       gl.uniform1f(bg.u.uEnergy, energy);
       gl.uniform1f(bg.u.uFlash, flash);
+      gl.uniform1f(bg.u.uAspect, aspect);
+      gl.uniform1f(bg.u.uPortrait, portraitAmt);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.enable(gl.BLEND);
@@ -1730,7 +1788,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
         gl.bindVertexArray(pVAO);
         gl.uniformMatrix4fv(part.u.uVP, false, vp);
         gl.uniform1f(part.u.uTime, t);
-        gl.uniform1f(part.u.uHeight, SH);
+        gl.uniform1f(part.u.uPointScale, pointScale);
         gl.uniform1f(part.u.uBeatPulse, beatPulse);
         gl.uniform1f(part.u.uReflect, -1.0);
         gl.drawArrays(gl.POINTS, 0, count);
@@ -1740,7 +1798,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       gl.bindVertexArray(pVAO);
       gl.uniformMatrix4fv(part.u.uVP, false, vp);
       gl.uniform1f(part.u.uTime, t);
-      gl.uniform1f(part.u.uHeight, SH);
+      gl.uniform1f(part.u.uPointScale, pointScale);
       gl.uniform1f(part.u.uBeatPulse, beatPulse);
       gl.uniform1f(part.u.uReflect, 1.0);
       gl.drawArrays(gl.POINTS, 0, count);
@@ -1771,6 +1829,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     }
 
     function dispose() {
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       for (const p of programs) gl.deleteProgram(p);
       for (const b of buffers) gl.deleteBuffer(b);
       for (const t of textures) gl.deleteTexture(t);
@@ -1780,7 +1839,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       canvas.remove();
     }
 
-    return { render, dispose };
+    return { render, resize, dispose };
   }
 
   function startWithAudio() {
@@ -1819,6 +1878,14 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     rendererState.render(t);
   }
 
+  function handleResize() {
+    if (!active || !rendererState) return;
+    rendererState.resize();
+    if (renderedFinalFrame) {
+      rendererState.render(lastRenderTime);
+    }
+  }
+
   function open() {
     if (active) {
       startWithAudio();
@@ -1828,11 +1895,11 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     active = true;
     useAudio = false;
     renderedFinalFrame = false;
+    lastRenderTime = 0;
     playBtn.textContent = '🔊 点击开启音乐并重播';
     resetTypography();
     overlay.hidden = false;
-    fitStage();
-    window.addEventListener('resize', fitStage);
+    window.addEventListener('resize', handleResize);
 
     try {
       rendererState = initWebGL();
@@ -1860,7 +1927,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    window.removeEventListener('resize', fitStage);
+    window.removeEventListener('resize', handleResize);
     bgm.pause();
     bgm.currentTime = 0;
     useAudio = false;
