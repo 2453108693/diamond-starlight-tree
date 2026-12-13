@@ -124,6 +124,17 @@ html, body {
 }
 .orb-btn:hover { border-color: var(--accent); box-shadow: 0 0 14px var(--title-glow); transform: translateY(-1px); }
 .orb-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; box-shadow: 0 0 16px var(--title-glow); }
+.orb-btn[hidden] { display: none; }
+.orb-btn.finale-orb {
+  border-color: rgba(255, 214, 120, 0.56);
+  background: rgba(255, 200, 86, 0.16);
+  color: #ffe8a8;
+  box-shadow: 0 0 14px rgba(255, 198, 82, 0.28);
+}
+.orb-btn.finale-orb:hover {
+  border-color: #ffe08a;
+  box-shadow: 0 0 20px rgba(255, 208, 102, 0.52);
+}
 
 /* 右侧滑出式透明侧边栏抽屉（默认收起不占画面） */
 .dock {

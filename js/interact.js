@@ -201,6 +201,7 @@ let shapeBeforeCountdown = null;
 
 const countdownHud = $('countdownHud');
 const finaleBtn = $('finaleBtn');
+const quickFinaleBtn = $('quickFinaleBtn');
 
 function updateCountdownHud(step) {
   if (!countdownHud) return;
@@ -217,6 +218,7 @@ function updateCountdownHud(step) {
 }
 
 function syncFinaleButton() {
+  if (quickFinaleBtn) quickFinaleBtn.hidden = !finaleUnlocked;
   if (!finaleBtn) return;
   finaleBtn.classList.toggle('unlocked', finaleUnlocked);
   finaleBtn.classList.toggle('locked', !finaleUnlocked);
@@ -255,6 +257,9 @@ finaleBtn?.addEventListener('click', () => {
     return;
   }
   blackGoldFinale.open();
+});
+quickFinaleBtn?.addEventListener('click', () => {
+  if (finaleUnlocked) blackGoldFinale.open();
 });
 
 $('rainBtn').addEventListener('click', triggerRain);
@@ -439,6 +444,10 @@ window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
   if (blackGoldFinale.isOpen()) {
     if (e.key === 'Escape') blackGoldFinale.close();
+    else if (e.key === ' ' || e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      blackGoldFinale.replay();
+    }
     return;
   }
   const k = e.key.toLowerCase();

@@ -17,6 +17,12 @@
   <img src="https://img.shields.io/badge/License-MIT-f5b749?style=for-the-badge" alt="MIT License" />
 </p>
 
+<p>
+  <a href="https://github.com/2453108693/diamond-starlight-tree/actions/workflows/pages/pages-build-deployment">
+    <img src="https://github.com/2453108693/diamond-starlight-tree/actions/workflows/pages/pages-build-deployment/badge.svg" alt="GitHub Pages 自动部署" />
+  </a>
+</p>
+
 👉 **点击立即点亮圣诞树**：[https://2453108693.github.io/diamond-starlight-tree/](https://2453108693.github.io/diamond-starlight-tree/)
 
 > 💡 **手机端体验提示**：请使用系统浏览器（Safari / Chrome / Edge）打开链接（微信/QQ 内置浏览器会限制摄像头授权），即可完整体验后台静默手势控制。
@@ -42,6 +48,9 @@
 - **一键「🎄 圣诞狂欢盛典」**：同时引爆极光脉冲 + 24 股地起极光星潮升空 + 圣诞老人雪橇 + 钻石银河雨 + 四连发四层星环烟花。
 - **轻点星空放星花**：指尖或鼠标轻点任意空白夜空，即时绽放一捧碎钻星尘。
 - **粉金碎钻 3D 心跳爱心**：双手比心或点击菜单「🫶 绽放星钻爱心」，树前浮现 900 颗带真实双拍心跳脉冲的粉金碎钻 3D 爱心与浪漫圣诞祝福语。
+- **👑 隐藏黑金终章「鎏金星河 · 圣夜织梦」（`3→2→1` 特殊手势解锁）**：
+  - 未解锁前菜单中仅显示锁定提示，无法点击直达；开启手势识别后，对镜头依次比出 **`3️⃣ 三指 → ✌️ 比耶 → ☝️ 单指停稳`** 倒计时暗号，即可永久解锁并立即步入 WebGL2 1.5x 超采样 HDR 黑金终章（含镜面星海倒影、18 秒踩点交响《Sakura Tears》与鎏金片尾排版）。
+  - 解锁后底部快捷栏与右侧控制台将出现 `👑` 重温入口；终章画面内支持 **`✊ 握拳`**、`Esc` 或点击按钮随时无缝返回主圣诞树，也支持 `Space` / `R` 一键声画重播。
 
 ### 💎 四大珠宝主题 × 四大粒子形态
 | 四大高定主题 | 风格色系 | 四大粒子形态 | 形态效果 |
@@ -63,17 +72,18 @@
 
 ---
 
-## ✋ 双手 42 关节 · 13 种高精度后台静默手势
+## ✋ 双手 42 关节 · 14 种高精度后台静默手势（含终章暗号）
 
 > 采用 MediaPipe `worldLandmarks` 真实 **3D 关节弯曲角** + **3 帧滑动窗口多数投票** + **掌心 EMA 平滑算法**，无惧歪手与手机竖屏透视变形；开启后**完全隐藏摄像头画面**在后台静默识别，写手记/写心愿时自动暂停防误触。
 >
 > **极速加载黑科技**：GitHub Pages 下自动并发竞速多 CDN 镜像，并通过浏览器 `Cache API` 永久缓存模型与 WASM（首次加载自动加速，**二次打开 0 流量秒开**）。
 
-### 单手手势（10 种）
+### 单手手势（10 种 + 1 种终章暗号）
 
 | 手势 | 动作说明 | 触发效果 |
 | :---: | :--- | :--- |
-| ✊ **握拳** | 四指收拢 | 聚拢成星钻圣诞树 / 看照片时反旋 360° 挂回树梢 |
+| 3️⃣→✌️→☝️ **3-2-1 倒计时** | 依次比出三指 → 比耶 → 单指停稳 | **解锁并进入「鎏金星河 · 圣夜织梦」18 秒黑金终章** |
+| ✊ **握拳** | 四指收拢 | 聚拢成星钻圣诞树 / 看照片时反旋 360° 挂回树梢 / 退出黑金终章 |
 | 🖐 **五指张开** | 五指舒展 | 散开成梦幻星云，手掌左右平移可丝滑旋转星树 |
 | 👌 **OK 捏合** | 拇指食指捏紧，余指伸展 | 召唤回忆照片 360° 飞来 / 松开再捏顺切下一张 |
 | ✌️ **比耶** | 食指中指伸直分开 | 左右高空绽放盛大四层星环五彩烟花 |
@@ -129,26 +139,34 @@
 
 ```text
 diamond-starlight-tree/
-├── index.html              # 主页面、Import Map 与交互浮层结构
-├── style.css               # 星空玻璃质感界面、移动端安全区与静默手势样式
-├── server.js               # 零依赖本地静态服务器（自动扫描 photos/ 生成清单）
-├── 打开星钻圣诞树.bat       # Windows 一键启动脚本
-├── 打开星钻圣诞树.command   # macOS 一键启动脚本
+├── .gitignore               # 忽略系统缓存、日志与本地备份目录
+├── .nojekyll                # 禁用 Jekyll，保证 GitHub Pages 零延迟原样发布静态文件
+├── index.html               # 主页面、Import Map 与交互浮层结构（含黑金终章舞台）
+├── style.css                # 星空玻璃质感界面、移动端安全区、倒计时指示与终章样式
+├── server.js                # 零依赖本地静态服务器（自动扫描 photos/ 生成清单）
+├── 打开星钻圣诞树.bat        # Windows 一键启动脚本
+├── 打开星钻圣诞树.command    # macOS 一键启动脚本
 ├── js/
-│   ├── config.js           # 四大珠宝色盘、桌面/手机自适应性能档与粒子坐标生成
-│   ├── shaders.js          # 碎钻星沙与银河涟漪 GLSL 着色器、北极星针芒贴图
-│   ├── scene.js            # Three.js 主渲染引擎、Bloom 辉光、3D 缩略相框与形态插值
-│   ├── veil.js             # 外圈碎钻轻纱、满钻北极星与 GPU 驱动漫天碎钻星雪
-│   ├── christmas.js        # 北欧极光、追光彩灯、挂件、3D 礼盒、晶雪花、流星与 3D 爱心
-│   ├── effects.js          # 领航星火花、钻石银河雨、极光星潮升空、四层星环烟花与许愿星
-│   ├── santa.js            # 圣诞老人星光驯鹿雪橇与飘落碎钻礼盒系统
-│   ├── gestures.js         # MediaPipe 3D 双手 13 手势识别 + 多 CDN 竞速与 Cache API 缓存
-│   ├── interact.js         # 交互控制、双指缩放、360° 旋飞相框、四合一音乐律动
-│   └── photoStore.js       # 本地 IndexedDB 相册持久化与图片自动压缩引擎
-├── assets/                 # 满钻雪花相框、小猫咪手记便签纸、应用图标
-├── photos/                 # 本地自动扫描照片目录与 manifest.json
-└── vendor/                 # 本地化离线依赖（Three.js r160 精简版 & MediaPipe Tasks Vision）
+│   ├── config.js            # 四大珠宝色盘、桌面/手机自适应性能档与粒子坐标生成
+│   ├── shaders.js           # 碎钻星沙与银河涟漪 GLSL 着色器、北极星针芒贴图
+│   ├── scene.js             # Three.js 主渲染引擎、Bloom 辉光、休眠恢复与 3D 缩略相框
+│   ├── veil.js              # 外圈碎钻轻纱、满钻北极星与 GPU 驱动漫天碎钻星雪
+│   ├── christmas.js         # 北欧极光、追光彩灯、挂件、3D 礼盒、晶雪花、流星与 3D 爱心
+│   ├── effects.js           # 领航星火花、钻石银河雨、极光星潮升空、四层星环烟花与许愿星
+│   ├── santa.js             # 圣诞老人星光驯鹿雪橇与飘落碎钻礼盒系统
+│   ├── gestureMath.js       # 3D 手势生物力学分类器与 3→2→1 倒计时解锁状态机
+│   ├── gestures.js          # MediaPipe 3D 双手 14 手势识别 + 多 CDN 竞速与 Cache API 缓存
+│   ├── blackGoldFinale.js   # 「鎏金星河 · 圣夜织梦」WebGL2 1.5x HDR 黑金终章 18 秒渲染引擎
+│   ├── interact.js          # 交互控制、解锁持久化、360° 旋飞相框与四合一音乐律动
+│   └── photoStore.js        # 本地 IndexedDB 相册持久化与图片自动压缩引擎
+├── tests/
+│   └── gesture.test.mjs     # 静态资源、ES 模块语法与 3→2→1 手势状态机自动化测试
+├── assets/                  # 满钻雪花相框、小猫咪手记便签纸、应用图标与终章配乐 sakura-tears.mp3
+├── photos/                  # 本地自动扫描照片目录与 manifest.json
+└── vendor/                  # 本地化离线依赖（Three.js r160 精简版 & MediaPipe Tasks Vision）
 ```
+
+> 🤖 **自动部署说明**：仓库已开启 GitHub Pages（`main` 分支 `pages build and deployment`），每次推送至 `main` 都会自动重新部署在线页面；本地可运行 `node tests/gesture.test.mjs` 验证模块语法、静态资源与 `3→2→1` 手势逻辑。
 
 ---
 

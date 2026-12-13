@@ -1472,6 +1472,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
   let rendererState = null;
   let startMs = 0;
   let useAudio = false;
+  let renderedFinalFrame = false;
   let particleDataCache = null;
 
   function fitStage() {
@@ -1532,6 +1533,11 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
   function initWebGL() {
     const canvas = document.createElement('canvas');
     canvas.className = 'bgf-canvas';
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      onToast?.('渲染上下文重置，正在返回星钻圣诞树');
+      close();
+    });
     stage.insertBefore(canvas, stage.firstChild);
 
     const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: false, alpha: false });
@@ -1779,28 +1785,38 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
 
   function startWithAudio() {
     if (!bgm.getAttribute('src')) bgm.setAttribute('src', AUDIO_SRC);
+    renderedFinalFrame = false;
     bgm.currentTime = 0;
     bgm.play().then(() => {
       useAudio = true;
+      renderedFinalFrame = false;
       playBtn.textContent = '↻ 重播 (声画同步)';
     }).catch(() => {
       startMs = performance.now();
       useAudio = false;
+      renderedFinalFrame = false;
       playBtn.textContent = '🔊 点击开启音乐并重播';
     });
   }
 
   function tick(now) {
     if (!active || !rendererState) return;
+    rafId = requestAnimationFrame(tick);
+    if (document.hidden) return;
     let t;
     if (useAudio) {
-      t = bgm.ended ? 18.0 : Math.min(18.0, bgm.currentTime);
+      if (bgm.ended) {
+        if (renderedFinalFrame) return;
+        t = 18.0;
+        renderedFinalFrame = true;
+      } else {
+        t = Math.min(18.0, bgm.currentTime);
+      }
     } else {
       t = ((now - startMs) / 1000.0) % 20.5;
       if (t > 18.0) t = 18.0;
     }
     rendererState.render(t);
-    rafId = requestAnimationFrame(tick);
   }
 
   function open() {
@@ -1811,6 +1827,7 @@ export function createBlackGoldFinale({ overlay, onBeforeOpen, onAfterClose, onT
     onBeforeOpen?.();
     active = true;
     useAudio = false;
+    renderedFinalFrame = false;
     playBtn.textContent = '🔊 点击开启音乐并重播';
     resetTypography();
     overlay.hidden = false;
